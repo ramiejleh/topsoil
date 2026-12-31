@@ -17,8 +17,10 @@ To let it look in protected folders, turn on Full Disk Access for Topsoil; its S
 - **Clean**: temporary files, old project files, installers, and Intel code that your Mac never uses.
 - **Apps**: uninstalls an app together with what it left around.
 - **Disk**: a map of what takes up space, and whose it is.
-- **Health**: how your Mac is doing, and a tune-up.
+- **Health**: how your Mac is doing, drawn as a garden where every processor core is a plant, and a tune-up.
 - **History**: what was removed, and when.
+
+![The Health page: plants for processor cores, and memory, disk and battery underground](docs/health-dark.png)
 
 It starts simple. "Show advanced options" in Settings adds Mole's own terminal, every single file, and finer choices.
 

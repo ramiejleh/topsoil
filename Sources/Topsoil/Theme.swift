@@ -100,6 +100,7 @@ struct Ground: Shape {
 struct Sky: View {
     /// Not behind small text, where they look like specks.
     var stars = false
+    var from: CGFloat = 0
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         LinearGradient(colors: [.skyTop, .skyLow], startPoint: .top, endPoint: .bottom)
@@ -109,7 +110,8 @@ struct Sky: View {
                         var r = Scatter(7)
                         for _ in 0..<34 {
                             let d = 1 + r.next() * 1.4
-                            c.fill(Path(ellipseIn: CGRect(x: r.next() * size.width, y: r.next() * size.height, width: d, height: d)), with: .color(.white.opacity(0.25 + r.next() * 0.5)))
+                            let at = CGRect(x: r.next() * size.width, y: r.next() * size.height, width: d, height: d), shine = Color.white.opacity(0.25 + r.next() * 0.5)
+                            if at.minY >= from { c.fill(Path(ellipseIn: at), with: .color(shine)) }
                         }
                     }
                 }
@@ -131,7 +133,6 @@ struct Scatter {
 
 /// The frame every page but Home shares: its name under the sky, what it does, its buttons, then the content below ground.
 struct PageLayout<Controls: View, Options: View, Content: View>: View {
-    @Environment(AppModel.self) private var model
     var title: String?
     let about: String
     @ViewBuilder var controls: Controls
@@ -142,7 +143,7 @@ struct PageLayout<Controls: View, Options: View, Content: View>: View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    names
+                    if let title { Text(title).font(.wide(22)).lineLimit(1).truncationMode(.head).accessibilityAddTraits(.isHeader) } else { PlaceNames() }
                     Spacer(minLength: 12)
                     controls
                 }
@@ -169,18 +170,19 @@ struct PageLayout<Controls: View, Options: View, Content: View>: View {
         }
         .buttonStyle(Pill()).foregroundStyle(Color.ink)
     }
+}
 
-    /// The pages of one place stand next to each other as its title.
-    @ViewBuilder private var names: some View {
-        if let title { Text(title).font(.wide(22)).lineLimit(1).truncationMode(.head).accessibilityAddTraits(.isHeader) } else {
-            HStack(spacing: 18) {
-                ForEach(model.page.neighbours) { p in
-                    let here = p == model.page
-                    Button { model.page = p } label: {
-                        Hover { over in Text(p.rawValue).font(.wide(20, here ? .bold : .medium)).foregroundStyle(Color.ink.opacity(here || over ? 1 : 0.68)).lineLimit(1).fixedSize().contentShape(Rectangle()) }
-                    }
-                        .buttonStyle(.plain).accessibilityAddTraits(here ? [.isSelected, .isHeader] : [])
+/// The pages of one place stand next to each other as its title.
+struct PlaceNames: View {
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        HStack(spacing: 18) {
+            ForEach(model.page.neighbours) { p in
+                let here = p == model.page
+                Button { model.page = p } label: {
+                    Hover { over in Text(p.rawValue).font(.wide(20, here ? .bold : .medium)).foregroundStyle(Color.ink.opacity(here || over ? 1 : 0.68)).lineLimit(1).fixedSize().contentShape(Rectangle()) }
                 }
+                .buttonStyle(.plain).accessibilityAddTraits(here ? [.isSelected, .isHeader] : [])
             }
         }
     }

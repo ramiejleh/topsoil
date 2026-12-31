@@ -42,6 +42,8 @@ Both have every tool. Simple (`SimplePages.swift`), which Topsoil starts with, u
 ## How it looks
 Topsoil is drawn as a piece of ground (`Theme.swift`): sky above, earth below, day in light mode and night in dark.
 Home (`HomePage.swift`) is a cut through the disk. Free space is the sky, and each layer is as thick as it is big.
+Health (`HealthPage.swift`) is a garden on the same ground: the sun is the score, each plant a processor core, and memory, disk and
+battery lie below. It moves briefly with each reading and is still in between, so it does not keep the Mac busy itself.
 Every owner keeps its colour on every page; the colours are checked for colour-blind readers.
 The mole (`MoleFigure.swift`) is calm, digging or happy. On Home it looks out from behind a heap of earth. The app icon is made from the same file.
 

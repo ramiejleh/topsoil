@@ -13,6 +13,7 @@ import TopsoilKit
         if let folder = env["TOPSOIL_INSTALL"] { await install(model, folder) }
         if let list = env["TOPSOIL_STALLS"] { await stalls(model, list) }
         if let clicks = env["TOPSOIL_CLICKS"] { await click(clicks, model) }
+        if let points = env["TOPSOIL_HOVER"], let folder = env["TOPSOIL_SNAPSHOT"] { await point(points, folder, model) }
         guard let folder = env["TOPSOIL_SNAPSHOT"] else { return }
         if let look = env["TOPSOIL_APPEARANCE"] { NSApp.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua) }
         // The terminal stops drawing while its window is covered, so the window is kept on top.
@@ -271,11 +272,41 @@ import TopsoilKit
         }
     }
 
+    /// TOPSOIL_HOVER="700,200 300,400" with TOPSOIL_SNAPSHOT puts the pointer on these points of Home, and draws what lights up.
+    private static func point(_ points: String, _ folder: String, _ model: AppModel) async {
+        NSApp.windows.first { $0.isVisible }?.setContentSize(NSSize(width: 1080, height: 740))
+        while model.disk[""] == nil || model.status == nil { try? await Task.sleep(for: .milliseconds(200)) }
+        try? await Task.sleep(for: .seconds(2))
+        NSApp.activate()
+        for p in points.split(separator: " ") {
+            let xy = p.split(separator: ",").compactMap { Double($0) }
+            guard let w = NSApp.windows.first(where: { $0.isVisible }) else { continue }
+            func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(all) }
+            func tell(_ kind: NSEvent.EventType, _ at: NSPoint) {
+                for v in all(w.contentView!) { for t in v.trackingAreas {
+                    let e = kind == .mouseMoved ? NSEvent.mouseEvent(with: kind, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)
+                        : NSEvent.enterExitEvent(with: kind, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, trackingNumber: Int(bitPattern: Unmanaged.passUnretained(t).toOpaque()), userData: nil)
+                    guard let e, let r = t.owner as? NSResponder else { continue }
+                    switch kind { case .mouseEntered: r.mouseEntered(with: e); case .mouseExited: r.mouseExited(with: e); default: r.mouseMoved(with: e) }
+                } }
+            }
+            let at = NSPoint(x: xy[0], y: w.frame.height - xy[1])
+            tell(.mouseExited, NSPoint(x: -50, y: -50))
+            try? await Task.sleep(for: .milliseconds(200))
+            tell(.mouseEntered, at)
+            for step in 1..<4 { try? await Task.sleep(for: .milliseconds(60)); tell(.mouseMoved, NSPoint(x: at.x + Double(step), y: at.y)) }
+            try? await Task.sleep(for: .milliseconds(700))
+            save("\(folder)/hover \(p).png")
+        }
+        NSApp.terminate(nil)
+    }
+
     /// TOPSOIL_CLICKS="192,26 700,400" clicks these points, measured from the top left, and says which page each one led to.
     private static func click(_ points: String, _ model: AppModel) async {
         guard let w = NSApp.windows.first(where: { $0.isVisible }) else { return }
         w.setContentSize(NSSize(width: 1080, height: 740))
-        try? await Task.sleep(for: .seconds(1))
+        while model.disk[""] == nil { try? await Task.sleep(for: .milliseconds(200)) }
+        try? await Task.sleep(for: .seconds(2))
         for point in points.split(separator: " ") {
             let xy = point.split(separator: ",").compactMap { Double($0) }
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
@@ -284,7 +315,7 @@ import TopsoilKit
                 NSApp.postEvent(e, atStart: false)
             }
             try? await Task.sleep(for: .milliseconds(700))
-            print(point, "->", model.page.rawValue, model.looking ? "(looking)" : "")
+            print(point, "->", model.page.rawValue, model.diskOnly?.rawValue ?? "", model.looking ? "(looking)" : "")
         }
         NSApp.terminate(nil)
     }

@@ -5,6 +5,8 @@ import TopsoilKit
 struct HomePage: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var still
+    /// The layer under the pointer.
+    @State private var pointed: String?
 
     private struct Layer: Identifiable { let id, title, about: String; let size: Int64; let color: Color; let owner: Owner; var top: CGFloat = 0, thick: CGFloat = 0, sign: CGFloat = 0 }
 
@@ -21,18 +23,23 @@ struct HomePage: View {
                     .frame(width: 60 + 90 * model.lookProgress, height: 70 * model.lookProgress)
                     .position(x: size.width - 206, y: horizon + Ground.hill(size.width - 206, in: size.width, 14) + 8 - 35 * model.lookProgress)
                     .opacity(model.digging ? 1 : 0).animation(still ? nil : .smooth(duration: 1.2), value: model.lookProgress).animation(.easeOut(duration: 0.6), value: model.digging).accessibilityHidden(true)
-                ForEach(layers) { l in
-                    // The label on it does the same, and is the one keyboards and VoiceOver find.
-                    Button { show(l) } label: {
-                        Hover { over in
+                ZStack {
+                    ForEach(layers) { l in
+                        // The label on it does the same, and is the one keyboards and VoiceOver find.
+                        Button { show(l) } label: {
                             Ground(top: l.top).fill(l.color)
-                                .overlay { if over { Ground(top: l.top).fill(.white.opacity(0.14)) } }
+                                .overlay { if pointed == l.id { Ground(top: l.top).fill(.white.opacity(0.14)) } }
                                 .overlay { Ground(top: l.top).stroke(Color.hollow.opacity(0.22), lineWidth: 1.5) }
                                 .contentShape(Ground(top: l.top))
                         }
+                        .buttonStyle(.plain).focusable(false).accessibilityHidden(true)
                     }
-                    .buttonStyle(.plain).focusable(false).accessibilityHidden(true)
                 }
+                // Hovering goes by a view's whole rectangle, not its shape, so the layer under the pointer is looked up.
+                .onContinuousHover { phase in
+                    if case .active(let p) = phase { pointed = layers.last { p.y >= $0.top + Ground.hill(p.x, in: size.width, 14) }?.id } else { pointed = nil }
+                }
+                .animation(.easeOut(duration: 0.12), value: pointed)
                 // Darker with depth.
                 Ground(top: horizon).fill(LinearGradient(stops: [.init(color: .black.opacity(0), location: horizon / size.height), .init(color: .black.opacity(0.16), location: 1)], startPoint: .top, endPoint: .bottom)).allowsHitTesting(false)
                 stones(horizon, size)

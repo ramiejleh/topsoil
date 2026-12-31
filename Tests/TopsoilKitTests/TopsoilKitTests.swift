@@ -310,7 +310,7 @@ import Testing
         #expect(j.kept == ["\(home)/Library/Application Support/OldApp"])
     }
     @Test func readsWhatWasRemoved() { #expect(Junk.removed("Removed: 3.46GB · 125 items") == 3_460_000_000 && Junk.removed("System was already clean") == nil) }
-    @Test func moleTellsItsDefaults() throws { #expect(try Mole.defaultKeeps().contains { $0.hasSuffix("/.ollama/models/*") }) }
+    @Test(.enabled(if: Mole.path != nil)) func moleTellsItsDefaults() throws { #expect(try Mole.defaultKeeps().contains { $0.hasSuffix("/.ollama/models/*") }) }
 }
 
 @Suite struct ChooserTests {

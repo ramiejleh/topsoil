@@ -99,7 +99,7 @@ struct RootView: View {
     }
 
     private func tabs(_ places: [(String, [Page])]) -> some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 8) {
             ForEach(places, id: \.0) { title, pages in
                 let here = pages.contains(model.page)
                 Button { if !here { model.page = pages[0] } } label: {

@@ -62,7 +62,7 @@ struct Choice<Value: Hashable>: View {
     @Binding var value: Value
     let options: [(String, Value)]
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 6) {
             ForEach(options, id: \.1) { title, v in
                 Button { value = v } label: {
                     Hover { over in

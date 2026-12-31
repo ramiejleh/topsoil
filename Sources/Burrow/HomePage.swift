@@ -80,7 +80,7 @@ struct HomePage: View {
                 VStack(spacing: 4) {
                     Text("\(s.healthScore)").font(.wide(24)).monospacedDigit().foregroundStyle(Color(red: 0.14, green: 0.11, blue: 0.09))
                         .frame(width: 72, height: 72).background(Color.pair(0xffd769, 0xefe9d6), in: Circle())
-                    Text("Health\(s.healthScoreMsg.map { ": \($0.lowercased())" } ?? "")").font(.system(size: 13, weight: .medium)).lineLimit(1)
+                    Text("Health\(s.healthScoreMsg.map { ": \($0.prefix { $0 != ":" }.lowercased())" } ?? "")").font(.system(size: 13, weight: .medium)).lineLimit(1)
                 }
                 .frame(width: 160).contentShape(Rectangle())
             }

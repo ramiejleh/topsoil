@@ -52,8 +52,12 @@ import BurrowKit
                     let text = try String(contentsOf: Candidate.file, encoding: .utf8)
                     candidates = await Task.detached { Candidate.read(text) }.value
                     let all = candidates
-                    toCheck = await Task.detached { all.filter { $0.owner != .caches } }.value
+                    toCheck = await Task.detached { all.filter { !$0.isClearlyCache } }.value
                     guard !Task.isCancelled else { return }
+                    if !Candidate.covers(all, DryRun(out.text).space) {
+                        state = .failed("Mole's list of files does not match its scan. Another scan may have been running. Scan again.")
+                        return
+                    }
                 }
                 let all = out.text + (out.errors.isEmpty ? "" : "\n" + out.errors)
                 state = out.code == 0 ? .done(DryRun(all)) : .failed(DryRun(all).raw)

@@ -92,6 +92,9 @@ import Testing
         let p = DryRun("Clean Your Mac\n\n➤ User essentials\n  → User app cache · 15 items, 246.1MB dry\n\n➤ App caches\n  → Wallpaper cache · 1.5MB dry\n  → Broken li")
         #expect(p.sections.last?.title == "App caches" && p.space == 247_600_000)
     }
+    @Test func saysWhatWasInUse() {
+        #expect(DryRun("➤ A\n  → x · 1MB dry\n=====\nPotential space: 1MB · 1 items\nSkipped in this preview · Gradle, Xcode\n=====").skipped == "Gradle, Xcode")
+    }
     @Test func progressNeverStartsFinished() { #expect(DryRun.cleanProgress(nil) < 0.1 && DryRun.cleanProgress("Something new") < 0.1 && DryRun.cleanProgress("Large files") < 1) }
     @Test func outputArrivesInParts() async throws {
         guard Mole.path != nil else { return }
@@ -130,7 +133,7 @@ import Testing
 
     @Test func refusesBadPaths() throws {
         let f = try file("")
-        for bad in ["a", "/a/../b", "/a\n/b"] { #expect(throws: MoleError.self) { try f.add(bad) } }
+        for bad in ["a", "/a/../b", "/a\n/b", "/a/b..c", "/a//b", "/a/b ", "/a/\u{7}b", "/a/[x]", "/a\\b", "/System/x", "/"] { #expect(throws: MoleError.self) { try f.add(bad) } }
     }
 
     @Test func followsALink() throws {
@@ -161,8 +164,23 @@ import Testing
         ("/Users/me/.Trash/cache", false), ("/Users/me/Documents/Caches", false), ("/Users/me/Documents/logs/diary.log", false),
         ("/Users/me/Library/Application Support/OldApp", false), ("/Users/me/Library/Developer/Xcode/Products/com.me.app", false),
         ("/Users/me/Library/Application Support/Blog/posts", false), ("/Users/me/Library/Application Support/Templates", false),
+        ("/Users/me/Library/Application Support/Geocaching/finds", false), ("/Users/me/Library/Application Support/geocache", false), ("/Users/me/.ssh/cache", false),
+        ("/Users/me/Library/Mail/Caches", false), ("/Users/me/Library/Application Support/Code/CachedExtensionVSIXs/x", true), ("/Users/me/Library/Application Support/B/GPUCache", true),
+        ("/Users/me/Library/Application Support/B/component_crx_cache/6bf", true), ("/private/var/folders/98/ab/C/com.x", true),
     ])
     func strictCacheRule(path: String, expected: Bool) { #expect(Owner.isClearlyCache(path, home: "/Users/me") == expected) }
+
+    @Test func aUserNamedCacheIsNotACache() { #expect(!Owner.isClearlyCache("/Users/cache/Library/Application Support/OldApp", home: "/Users/cache")) }
+
+    @Test func leftoversAreAlwaysLookedAt() {
+        let c = Candidate.read("=== App leftovers ===\n/Users/me/Library/Caches/com.old.app  # 2KB\n=== Browsers ===\n/x/Library/Caches/b  # 1KB\n")
+        #expect(!c[0].isClearlyCache)
+    }
+
+    @Test func anIncompleteListIsNotTrusted() {
+        let c = Candidate.read("/a/Cache  # 3MB\n")
+        #expect(Candidate.covers(c, 3_000_000) && Candidate.covers([], 0) && !Candidate.covers([], 5_000) && !Candidate.covers(c, 3_000_000_000))
+    }
 
     @Test func candidatesKeepTheirSection() {
         let c = Candidate.read("=== Developer tools ===\n/a/Caches/x  # 199.7MB, counted under /a\n/b  # 2KB\n")

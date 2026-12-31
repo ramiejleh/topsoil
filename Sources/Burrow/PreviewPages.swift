@@ -125,6 +125,7 @@ struct PreviewResults: View {
         let full = p.sections.filter { s in !s.rows.isEmpty && !empty.contains { $0.id == s.id } }
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 4) {
+                if let skipped = p.skipped { note("In use, so not in this scan: \(skipped). If they are closed when you clean, Mole cleans them too. Close them and scan again to see what would go.", "exclamationmark.circle") }
                 if !job.toCheck.isEmpty { toCheck.padding(.bottom, 8) } else if !job.candidates.isEmpty {
                     note("Every file in this scan is a cache, a log or temporary. Apps make them again when they need them.", "checkmark.shield")
                 }

@@ -22,14 +22,26 @@ public struct ListFile: Sendable {
     /// `creating` is only for lists where a missing file and a new one mean the same to Mole.
     /// A new clean list would switch off Mole's default protections.
     public func add(_ entry: String, creating: Bool = false) throws {
-        guard entry.hasPrefix("/") || entry.hasPrefix("~/"), !entry.contains("\n"), !entry.contains("\r"), !entry.components(separatedBy: "/").contains("..") else {
-            throw MoleError("Mole only accepts full paths without \"..\" in them.")
-        }
+        if let why = Self.refusal(entry, pattern: !creating) { throw MoleError(why) }
         guard exists || creating else { throw MoleError("Save Mole's default protections first, then add your own.") }
         if try entries().contains(entry) { return }
         var text = exists ? try String(contentsOf: url, encoding: .utf8) : ""
         if !text.isEmpty, !text.hasSuffix("\n") { text += "\n" }
         try write(text + entry + "\n")
+    }
+
+    /// Mole skips entries it does not accept, so one of those would look protected and still be deleted.
+    /// These are the rules of Mole's `load_mole_whitelist`.
+    static func refusal(_ entry: String, pattern: Bool) -> String? {
+        let system = ["/System", "/bin", "/sbin", "/usr/bin", "/usr/sbin", "/etc", "/var/db"]
+        if !entry.hasPrefix("/") && !entry.hasPrefix("~/") { return "Mole only accepts full paths." }
+        if entry.contains("..") || entry.contains("//") || entry.contains("$") || entry != entry.trimmingCharacters(in: .whitespacesAndNewlines) || entry.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) {
+            return "Mole cannot keep a path with these characters in its list, so it would not be protected. Add the folder it is in instead."
+        }
+        // The protected list holds patterns, where these mean something else than themselves.
+        if pattern, entry.contains("[") || entry.contains("\\") { return "Mole would read the brackets or backslash in this path as a pattern, so it would not be protected. Add the folder it is in instead." }
+        if entry == "/" || system.contains(where: { entry == $0 || entry.hasPrefix($0 + "/") }) { return "Mole does not take system folders in this list. It has its own rules for them." }
+        return nil
     }
 
     public func remove(_ entry: String) throws {

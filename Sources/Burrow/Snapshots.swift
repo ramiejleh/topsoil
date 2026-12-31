@@ -1,3 +1,5 @@
+// Only in debug builds: the installed app must not be steered from outside.
+#if DEBUG
 import SwiftUI
 import BurrowKit
 
@@ -142,3 +144,4 @@ import BurrowKit
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
 }
+#endif

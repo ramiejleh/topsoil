@@ -11,7 +11,14 @@ struct BurrowApp: App {
             RootView().environment(model).tint(.grass)
                 .frame(minWidth: 960, minHeight: 600)
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.checkAccess() }
-                .task { delegate.model = model; model.checkAccess(); await model.start(); await Snapshots.runIfAsked(model) }
+                .task {
+                    delegate.model = model
+                    model.checkAccess()
+                    await model.start()
+                    #if DEBUG
+                    await Snapshots.runIfAsked(model)
+                    #endif
+                }
         }
         .defaultSize(width: 1080, height: 740)
         .commands {

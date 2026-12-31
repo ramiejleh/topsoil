@@ -97,6 +97,9 @@ public struct DryRun: Sendable {
         return sections.reduce(0) { $0 + $1.space }
     }
 
+    /// What Mole left out because it was in use. The real run looks again, and takes it if it is closed by then.
+    public var skipped: String? { summary.lazy.compactMap { $0.firstMatch(of: /^Skipped in this preview · (.+)/).map { String($0.1) } }.first }
+
     /// How far a clean scan is, from the step it is in. Each number is the share of the time that
     /// has usually passed when Mole reaches that step.
     public static func cleanProgress(_ step: String?) -> Double {
@@ -114,12 +117,19 @@ public struct DryRun: Sendable {
 public struct Candidate: Sendable, Identifiable {
     public let path, size: String
     public var section = ""
-    public var owner: Owner { Owner.isClearlyCache(path) ? .caches : Owner(path: path) }
+    /// False means the user looks at it before Clean is unlocked. What a removed app left behind may be
+    /// all that is left of someone's work, so there a folder's name proves nothing.
+    public var isClearlyCache: Bool { section != "App leftovers" && Owner.isClearlyCache(path) }
+    public var owner: Owner { isClearlyCache ? .caches : Owner(path: path) }
     /// Nil when the size is already part of another path in the list.
     public var bytes: Int64? { Size.bytes(size) }
     public var id: String { path }
 
     public static let file = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".config/mole/clean-list.txt")
+
+    /// Whether the list can be the one of a scan that found this much. An empty or half-written list
+    /// must never pass for "nothing to look at".
+    public static func covers(_ list: [Candidate], _ space: Int64) -> Bool { list.reduce(0) { $0 + ($1.bytes ?? 0) } * 2 >= space }
 
     public static func read(_ text: String) -> [Candidate] {
         var seen = Set<String>(), section = ""

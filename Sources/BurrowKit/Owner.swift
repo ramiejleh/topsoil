@@ -18,13 +18,19 @@ public enum Owner: String, CaseIterable, Sendable, Identifiable {
     /// Strict on purpose: only true when the path itself says it is a cache, a log or temporary.
     /// Whatever Mole wants to clean beyond that is shown to the user first.
     public static func isClearlyCache(_ path: String, home: String = NSHomeDirectory()) -> Bool {
-        let p = path.lowercased()
-        if p.contains("/.trash") { return false }
+        let inHome = path.hasPrefix(home + "/")
+        // Never judged by the user's own name, or by a word inside a longer one: "Geocaching" is no cache.
+        let p = inHome ? String(path.dropFirst(home.count)) : path
+        if p.lowercased().contains("/.trash") { return false }
         if Owner(path: path, home: home) == .you {
             // In your own folders, only what tools write under names of their own.
             return p.contains(/\/(__pycache__|\.pytest_cache|\.ruff_cache|\.mypy_cache|\.zcompdump[^\/]*)(\/|$)|\.pyc$/)
         }
-        return p.contains(/cache|\/logs?(\/|$)|\.log(\.|$)|\/te?mp(\/|$)|\/temporaryitems(\/|$)|\.zcompdump|\.pyc$|crashreport|diagnosticreports|deriveddata|\/crashpad\//)
+        if p.contains(/^(\/private)?\/var\/folders\/[^\/]+\/[^\/]+\/[CT]\//) { return true }
+        return p.split(separator: "/").contains { part in
+            part.wholeMatch(of: /(.*[ ._-])?[Cc]aches?|.*[A-Za-z0-9]Caches?|_?cacache|Cached(Data|Extensions|ExtensionVSIXs|Profiles|ProfilesData|Configurations)/) != nil
+                || part.wholeMatch(of: /[Ll]ogs?|.*\.log(\..*)?|[Tt]e?mp|TemporaryItems|\.zcompdump.*|.*\.pyc|CrashReporter|Crash ?[Rr]eports|DiagnosticReports|DerivedData|Crashpad/) != nil
+        }
     }
 
     public init(path: String, cleanable: Bool = false, home: String = NSHomeDirectory()) {
@@ -34,14 +40,15 @@ public enum Owner: String, CaseIterable, Sendable, Identifiable {
 
         if inHome {
             let library = first == "Library"
+            if Self.yourHidden.contains(first) || library && parts.count > 1 && Self.yours.contains(parts[1]) { self = .you; return }
             if cleanable || parts.contains(where: { Self.cacheNames.contains($0) }) && (library || first.hasPrefix(".")) { self = .caches; return }
             if library {
                 guard parts.count > 1 else { self = .apps; return }
                 if parts.dropFirst().contains(where: { $0.hasPrefix("com.apple.") || $0.hasPrefix("group.com.apple.") }) { self = .system; return }
-                self = Self.yours.contains(parts[1]) ? .you : Self.appPlaces.contains(parts[1]) || parts[1].hasPrefix("org.") ? .apps : .system
+                self = Self.appPlaces.contains(parts[1]) || parts[1].hasPrefix("org.") ? .apps : .system
                 return
             }
-            if first == "Applications" || (first.hasPrefix(".") && !Self.yourHidden.contains(first)) { self = .apps; return }
+            if first == "Applications" || first.hasPrefix(".") { self = .apps; return }
             self = .you
             return
         }

@@ -1,0 +1,220 @@
+import Foundation
+import Testing
+@testable import BurrowKit
+
+@Suite struct PreviewTests {
+    @Test func clean() {
+        let p = DryRun("""
+
+        Clean Your Mac
+
+        Dry Run Mode, Preview only, no deletions
+
+        ◎ System caches need sudo, run sudo -v && mo clean --dry-run for full preview
+
+        ⚙ Apple Silicon | Free space: 151.24GB
+
+        ➤ User essentials
+          → User app cache · 15 items, 246.1MB dry
+          ◎ Trash · skipped, grant Full Disk Access to your terminal
+
+        ➤ Browsers
+          ✓ Nothing to clean
+
+        ➤ Developer tools
+          → npm cache · would clean
+          → Python bytecode cache · strain · 3 dirs, 934KB dry, 2 skipped
+          → Homebrew cleanup · would free 383.3MB
+            lz4 1.10.0 · 768.9KB
+            ruby 4.0.6_1 · 59.4MB
+
+        ➤ Large files
+          ⊙ OrbStack data · 50.14GB · ~/Library/data
+          ⊙ Docker storage · Images 37.68GB, 31.15GB reclaimable
+          Kept for you to review · mo analyze <path>
+
+        ======================================================================
+        Dry run complete - no changes made
+        Potential space: 3.46GB · 125 items
+        ======================================================================
+        """)
+        #expect(p.sections.map(\.title) == ["User essentials", "Browsers", "Developer tools", "Large files"])
+        #expect(p.notes == ["System caches are not in this scan. They need your admin password.", "Apple Silicon | Free space: 151.24GB"])
+        let user = p.sections[0].rows
+        #expect(user[0].name == "User app cache" && user[0].size == "246.1MB" && user[0].detail == "15 items")
+        #expect(user[1].kind == .notice && user[1].size == nil && user[1].detail == "skipped, needs Full Disk Access, see Mole Settings")
+        let dev = p.sections[2].rows
+        #expect(dev[1].size == "934KB" && dev[1].detail == "strain · 3 dirs, 2 skipped")
+        #expect(dev[2].size == "383.3MB" && dev[2].children.count == 2)
+        #expect(p.sections[3].rows[0].size == "50.14GB" && p.sections[3].rows[0].kind == .review)
+        // A total inside a sentence is not the row's size.
+        #expect(p.sections[3].rows[1].size == nil)
+        #expect(p.summary == ["Dry run complete - no changes made", "Potential space: 3.46GB · 125 items"])
+    }
+
+    @Test func columns() {
+        let slim = DryRun("○ DRY RUN MODE, No apps will be changed\n\n  UTM                  499.5MB\n  Brave Browser         10.3MB\n\n15 apps, 1.05GB of Intel code\n")
+        #expect(slim.sections[0].rows.map(\.name) == ["UTM", "Brave Browser"])
+        #expect(slim.sections[0].rows[1].size == "10.3MB")
+        #expect(slim.summary == ["15 apps, 1.05GB of Intel code"])
+        let installers = DryRun("  Mole.dmg                                   29.9MB | Downloads \n")
+        #expect(installers.sections[0].rows[0].detail == "Downloads" && installers.sections[0].rows[0].size == "29.9MB")
+    }
+
+    @Test func uninstall() {
+        let p = DryRun("\u{1B}[2J\u{1B}[H◎ Matched 1 app(s):\n1. Applite           16.5MB  |  Last: 3m ago\n\n\nFiles to be removed:\n◎ Applite [Brew] · 17.1MB\n  ✓ /Applications/Applite.app · 16.5MB\n\nPersonal data to remove:\n  ✓ ~/Library/Preferences/dev.aerolite.Applite.plist · 4KB\n\nDry run complete; the list above is the plan and no apps were removed.")
+        #expect(p.sections.map(\.title).suffix(2) == ["Files to be removed", "Personal data to remove"])
+        #expect(p.sections.last?.rows.first?.size == "4KB")
+        #expect(!p.raw.contains("\u{1B}"))
+    }
+
+    @Test func nothingToDo() {
+        let p = DryRun("○ DRY RUN MODE, No project artifacts will be removed\n\nPurge Project Artifacts\n\n✓ No old project artifacts to clean\n")
+        #expect(p.sections.isEmpty && p.notes == ["No old project artifacts to clean"])
+    }
+
+    @Test func candidates() {
+        let c = Candidate.read("# x\n\n=== User ===\n/Users/me/Library/Caches/a  # 3.4MB\n/Users/me/b # c  # 0B\n/Users/me/b # c  # 0B\n")
+        #expect(c.map(\.path) == ["/Users/me/Library/Caches/a", "/Users/me/b # c"])
+        #expect(c[0].size == "3.4MB")
+    }
+
+    @Test func sizes() {
+        #expect(Size.bytes("752.0MB") == 752_000_000)
+        #expect(Size.bytes("0B") == 0)
+        #expect(Size.bytes("--") == nil)
+    }
+}
+
+@Suite struct ListFileTests {
+    private func file(_ text: String?) throws -> ListFile {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("burrow-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("list")
+        if let text { try Data(text.utf8).write(to: url) }
+        return ListFile(url)
+    }
+
+    @Test func keepsCommentsAndOrder() throws {
+        let f = try file("# Mole\n# format: 2\n/a/*\n~/b")
+        try f.add("/c d")
+        try f.add("/c d")
+        #expect(try f.entries() == ["/a/*", "~/b", "/c d"])
+        try f.remove("/a/*")
+        #expect(try String(contentsOf: f.url, encoding: .utf8) == "# Mole\n# format: 2\n~/b\n/c d\n")
+    }
+
+    @Test func neverCreatesACleanListOnItsOwn() throws {
+        let f = try file(nil)
+        #expect(throws: MoleError.self) { try f.add("/a") }
+        #expect(!f.exists)
+        try f.add("/a", creating: true)
+        #expect(try f.entries() == ["/a"])
+    }
+
+    @Test func refusesBadPaths() throws {
+        let f = try file("")
+        for bad in ["a", "/a/../b", "/a\n/b"] { #expect(throws: MoleError.self) { try f.add(bad) } }
+    }
+
+    @Test func followsALink() throws {
+        let f = try file("/a\n")
+        let link = f.url.deletingLastPathComponent().appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: f.url)
+        try ListFile(link).add("/b")
+        #expect(try f.entries() == ["/a", "/b"])
+        #expect((try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)) != nil)
+    }
+}
+
+@Suite struct DiskTests {
+    @Test(arguments: [
+        ("/Users/me/Personal", Owner.you), ("/Users/me/Documents/Library/Caches", .you), ("/Users/me/.ssh", .you), ("/Users/me/Library/Mobile Documents", .you),
+        ("/Users/me/.android", .apps), ("/Users/me/Applications", .apps), ("/Applications/Xcode.app", .apps), ("/opt/homebrew", .apps),
+        ("/Users/me/Library/Application Support/Steam", .apps), ("/Users/me/Library/Group Containers/HUAQ24HBR6.dev.orbstack", .apps),
+        ("/Users/me/Library/Caches/zen", .caches), ("/Users/me/.cache", .caches), ("/Library/Caches", .caches),
+        ("/Users/me/Library/Group Containers/group.com.apple.SiriTTS", .system), ("/Users/me/Library/Biome", .system), ("/Library/Updates", .system), ("/System", .system), ("/usr/bin", .system),
+        ("/Users/meow/x", .you),
+    ])
+    func owner(path: String, expected: Owner) { #expect(Owner(path: path, home: "/Users/me") == expected) }
+
+    @Test(arguments: [
+        ("/Users/me/Library/Caches/zen", true), ("/Users/me/Library/Application Support/Notion/Partitions/notion/Cache/Cache_Data", true),
+        ("/Users/me/.npm/_cacache/content-v2", true), ("/Users/me/Library/Logs/Claude/main.log", true), ("/var/folders/9/C/clang/ModuleCache", true),
+        ("/Users/me/Personal/game/__pycache__", true), ("/Users/me/.zcompdump", true),
+        ("/Users/me/.Trash/cache", false), ("/Users/me/Documents/Caches", false), ("/Users/me/Documents/logs/diary.log", false),
+        ("/Users/me/Library/Application Support/OldApp", false), ("/Users/me/Library/Developer/Xcode/Products/com.me.app", false),
+        ("/Users/me/Library/Application Support/Blog/posts", false), ("/Users/me/Library/Application Support/Templates", false),
+    ])
+    func strictCacheRule(path: String, expected: Bool) { #expect(Owner.isClearlyCache(path, home: "/Users/me") == expected) }
+
+    @Test func candidatesKeepTheirSection() {
+        let c = Candidate.read("=== Developer tools ===\n/a/Caches/x  # 199.7MB, counted under /a\n/b  # 2KB\n")
+        #expect(c.map(\.section) == ["Developer tools", "Developer tools"] && c[0].bytes == nil && c[1].bytes == 2000)
+    }
+
+    @Test func moleDecidesWhatIsACache() { #expect(Owner(path: "/Users/me/.gradle", cleanable: true, home: "/Users/me") == .caches) }
+
+    @Test func openedFoldersAreNotCountedTwice() throws {
+        let parts = try [
+            #"{"path":"/h","entries":[{"name":"Library","path":"/h/Library","size":90},{"name":"a","path":"/h/a","size":10}]}"#,
+            #"{"path":"/h/Library","entries":[{"name":"HUAQ24HBR6.dev.orbstack","path":"/h/Library/x","size":80,"is_dir":true,"scan_status":"partial"}]}"#,
+        ].map { try Mole.decode(Analysis.self, Data($0.utf8)) }
+        let r = DiskReport(parts: parts, capacity: 200, used: 120)
+        #expect(r.items.map(\.name) == ["dev.orbstack", "a"] && r.items[0].partial)
+        #expect(r.total == 90 && r.unmeasured == 30)
+    }
+
+    @Test func treemapFillsTheSpace() {
+        let values = [49.0, 29, 23, 9, 8, 4, 3, 2, 2, 1, 0.5], box = CGRect(x: 10, y: 20, width: 700, height: 400)
+        let r = Treemap.layout(values, in: box)
+        let unit = 700.0 * 400 / values.reduce(0, +)
+        #expect(r.count == values.count)
+        for (v, t) in zip(values, r) {
+            #expect(abs(t.width * t.height - v * unit) < 0.01)
+            #expect(box.insetBy(dx: -0.01, dy: -0.01).contains(t))
+        }
+        for i in r.indices { for j in r.indices where j > i { let x = r[i].intersection(r[j]); #expect(x.isNull || x.width * x.height < 0.01) } }
+        #expect(Treemap.layout([], in: box).isEmpty)
+    }
+}
+
+@Suite struct DiskAccessTests {
+    private func home() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("burrow-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent(".Trash"), withIntermediateDirectories: true)
+        return dir
+    }
+
+    @Test func readsTheState() throws {
+        let h = try home(), trash = h.appendingPathComponent(".Trash").path
+        #expect(DiskAccess.check(home: h) == .on)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: trash)
+        #expect(DiskAccess.check(home: h) == .off)
+        #expect(DiskAccess.check(home: h.appendingPathComponent("missing")) == .unknown)
+    }
+
+    @Test func forgetsOnlyMeasurements() throws {
+        let h = try home()
+        for f in ["overview_sizes.json", "abc.cache", "overview_sizes.json.lock"] { try Data().write(to: h.appendingPathComponent(f)) }
+        Measurements.forget(in: h)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: h.path).sorted() == [".Trash", "overview_sizes.json.lock"])
+    }
+}
+
+/// Against the installed Mole. Read-only commands only.
+@Suite(.enabled(if: Mole.path != nil)) struct LiveTests {
+    @Test func apps() async throws { #expect(try await !Mole.json([InstalledApp].self, ["uninstall", "--list"]).isEmpty) }
+    @Test func history() async throws { _ = try await Mole.json(History.self, ["history", "--json", "--limit", "5"]) }
+    @Test func watch() async throws {
+        for try await s in Mole.watch() { #expect(s.memory.total > 0); break }
+    }
+    @Test func cancelReturnsQuickly() async throws {
+        let started = Date()
+        let t = Task { try await Mole.run(["analyze", "--json", NSHomeDirectory()]) }
+        try await Task.sleep(for: .seconds(2))
+        t.cancel()
+        _ = await t.result
+        #expect(Date().timeIntervalSince(started) < 8)
+    }
+}

@@ -1,0 +1,84 @@
+import SwiftUI
+import BurrowKit
+
+struct ProtectedPage: View {
+    @Environment(AppModel.self) private var model
+    @State private var hasList = ListFile.clean.exists
+
+    var body: some View {
+        PageLayout(about: hasList
+            ? "What Mole must leave alone. Mole's built-in safety rules always apply on top of these lists."
+            : "Mole is using its default protections. To add your own, save the defaults first: choose Edit Clean List, then press Return in the panel below.") {
+            Button("Edit Clean List…") { model.open("Protected from Clean", ["clean", "--whitelist"]) }.modifier(PreviewButtons.Prominent(on: !hasList))
+            Button("Edit Optimize List…") { model.open("Skipped by Optimize", ["optimize", "--whitelist"]) }
+        } content: {
+            HStack(spacing: 0) {
+                PathListView(title: "Never cleaned", file: .clean, empty: "Mole's defaults are in use.") { model.job("clean").reset() }
+                Divider()
+                PathListView(title: "Skipped by Optimize", file: .optimize, canAdd: false, empty: "Every task runs.") { model.job("optimize").reset() }
+            }
+        }
+        .onChange(of: model.changes) { hasList = ListFile.clean.exists }
+    }
+}
+
+struct SettingsPage: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage("debug") private var debug = false
+    @State private var touchID = "Checking…"
+    @State private var removing = false
+
+    var body: some View {
+        Form {
+            Section("Touch ID for admin access") {
+                LabeledContent(touchID) {
+                    if touchID != "On" { Button("Turn On…") { model.open("Turn on Touch ID", ["touchid", "enable"]) } }
+                    if touchID != "Off" { Button("Turn Off…") { model.open("Turn off Touch ID", ["touchid", "disable"]) } }
+                }
+                Text("Lets you approve admin access in a terminal with your fingerprint. This changes a system setting for every terminal command, not only Mole.").foregroundStyle(.secondary)
+            }
+            Section("Full Disk Access") {
+                LabeledContent(model.access == .on ? "On" : model.access == .off ? "Off" : "Unknown") {
+                    Button(model.access == .on ? "Change in System Settings" : "Open System Settings") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!) }
+                }
+                Text(model.access == .on
+                    ? "Mole can measure protected folders and empty the Trash."
+                    : "Lets Mole measure protected folders and empty the Trash. Turn on Burrow in the list, then quit Burrow and open it again.").foregroundStyle(.secondary)
+            }
+            Section("Terminal") {
+                LabeledContent("Tab completion for mo") {
+                    Button("Preview") { model.open("Preview tab completion", ["completion", "--dry-run"]) }
+                    Button("Set Up…") { model.open("Set up tab completion", ["completion"]) }
+                }
+                LabeledContent("Mole's own menu") { Button("Open") { model.open("Mole", []) } }
+                Toggle("Show detailed logs when Mole runs", isOn: $debug)
+            }
+            Section("Version") {
+                Text(model.version.isEmpty ? "Reading…" : model.version).font(.callout.monospaced()).textSelection(.enabled)
+                LabeledContent("Updates") {
+                    Button("Update") { model.open("Update Mole", ["update"]) }
+                    Menu("More") {
+                        Button("Reinstall Latest Version") { model.open("Reinstall Mole", ["update", "--force"]) }
+                        Button("Install Unreleased Build") { model.open("Install unreleased Mole", ["update", "--nightly"]) }
+                    }
+                    .fixedSize()
+                }
+            }
+            Section("Remove Mole") {
+                LabeledContent("Uninstalls the mo command and its settings. Logs are kept.") {
+                    Button("Preview") { model.open("Preview removing Mole", ["remove", "--dry-run"]) }
+                    Button("Remove…", role: .destructive) { removing = true }
+                        .confirmationDialog("Remove Mole from this Mac?", isPresented: $removing) {
+                            Button("Remove Mole", role: .destructive) { model.open("Remove Mole", ["remove"]) }
+                        } message: { Text("Burrow cannot do anything without it. Your protected lists go to the Trash.") }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .disabled(model.run?.running == true)
+        .task(id: model.changes) {
+            let text = (try? await Mole.run(["touchid", "status"]))?.text ?? ""
+            touchID = text.localizedCaseInsensitiveContains("not configured") ? "Off" : text.localizedCaseInsensitiveContains("is enabled") ? "On" : "Unknown"
+        }
+    }
+}

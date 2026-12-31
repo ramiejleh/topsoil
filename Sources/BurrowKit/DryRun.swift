@@ -1,0 +1,120 @@
+import Foundation
+
+/// What a `--dry-run` printed, as sections and rows. Anything not recognised is kept in `raw`,
+/// which the app can always show.
+public struct DryRun: Sendable {
+    public enum Kind: Sendable { case change, fine, notice, review, unavailable }
+    public struct Row: Sendable, Identifiable {
+        public let id: Int
+        public let kind: Kind
+        public let name: String
+        public let detail: String
+        public let size: String?
+        public var children: [String] = []
+    }
+    public struct Section: Sendable, Identifiable {
+        public let id: Int
+        public let title: String
+        public var rows: [Row] = []
+    }
+
+    public var sections: [Section] = []
+    public var notes: [String] = []
+    public var summary: [String] = []
+    public let raw: String
+
+    private static let icons: [Character: Kind] = ["○": .change, "→": .change, "•": .change, "✓": .fine, "◎": .notice, "⚠": .notice, "⊙": .review, "-": .unavailable]
+
+    private static let titles: Set = ["Clean Your Mac", "Purge Project Artifacts", "Optimize"]
+
+    public init(_ output: String) {
+        raw = Self.plain(output).trimmingCharacters(in: .newlines)
+        var next = 0
+        var boxed = false
+        func id() -> Int { next += 1; return next }
+
+        for line in raw.components(separatedBy: "\n") {
+            var text = line.trimmingCharacters(in: .whitespaces)
+            if text.isEmpty { continue }
+            if text.hasPrefix("=====") { boxed.toggle(); continue }
+            if boxed {
+                // Command-line hints; the app has buttons for these.
+                if !text.contains("--dry-run"), !text.hasPrefix("Detailed file list") { summary.append(text) }
+                continue
+            }
+            let indent = line.prefix { $0 == " " }.count
+
+            if indent == 0, text.hasPrefix("➤ ") { sections.append(Section(id: id(), title: String(text.dropFirst(2)))); continue }
+            if indent == 0, text.hasSuffix(":") || text == "Performance diagnosis" { sections.append(Section(id: id(), title: text.hasSuffix(":") ? String(text.dropLast()) : text)); continue }
+
+            var kind: Kind?
+            if let first = text.first, let k = Self.icons[first], text.dropFirst().first == " " {
+                kind = k
+                text = String(text.dropFirst(2)).trimmingCharacters(in: .whitespaces)
+            }
+            if indent >= 4, kind == nil, let s = sections.indices.last, let r = sections[s].rows.indices.last {
+                sections[s].rows[r].children.append(text)
+            } else if indent >= 2 || (kind != nil && !sections.isEmpty) {
+                if sections.isEmpty { sections.append(Section(id: id(), title: "")) }
+                sections[sections.count - 1].rows.append(Self.row(text, kind ?? .change, id()))
+            } else if text.uppercased().contains("DRY RUN MODE") || Self.titles.contains(text) {
+                continue
+            } else if text.hasPrefix("System caches need sudo") {
+                notes.append("System caches are not in this scan. They need your admin password.")
+            } else if sections.isEmpty {
+                notes.append(text.hasPrefix("⚙ ") ? String(text.dropFirst(2)) : text)
+            } else {
+                summary.append(text)
+            }
+        }
+    }
+
+    private static func row(_ text: String, _ kind: Kind, _ id: Int) -> Row {
+        // "Mole.dmg      29.9MB | Downloads"
+        if let m = text.wholeMatch(of: /(.+?)\s{2,}([0-9.]+[KMGT]?B)(?:\s+\|\s*(.*))?/) {
+            return Row(id: id, kind: kind, name: String(m.1), detail: m.3.map(String.init) ?? "", size: String(m.2))
+        }
+        // "User app cache · 15 items, 246.1MB dry"
+        var parts = text.components(separatedBy: " · ")
+        parts = parts.map { $0.replacingOccurrences(of: "grant Full Disk Access to your terminal", with: "needs Full Disk Access, see Mole Settings") }
+        let name = parts.removeFirst()
+        var size: String?
+        var detail: [String] = []
+        for part in parts {
+            var kept: [String] = []
+            for bit in part.components(separatedBy: ", ") {
+                if size == nil, let m = bit.wholeMatch(of: /(?:would free )?([0-9.]+[KMGT]?B)(?: dry)?/) { size = String(m.1) } else { kept.append(bit) }
+            }
+            if !kept.isEmpty { detail.append(kept.joined(separator: ", ")) }
+        }
+        return Row(id: id, kind: kind, name: name, detail: detail.joined(separator: " · "), size: size)
+    }
+
+    /// Without colours and cursor moves.
+    static func plain(_ text: String) -> String {
+        text.replacing(/\x{1B}\[[0-9;?]*[A-Za-z]/, with: "").replacingOccurrences(of: "\r", with: "")
+    }
+}
+
+/// The path list `mo clean --dry-run` leaves behind.
+public struct Candidate: Sendable, Identifiable {
+    public let path, size: String
+    public var section = ""
+    public var owner: Owner { Owner.isClearlyCache(path) ? .caches : Owner(path: path) }
+    /// Nil when the size is already part of another path in the list.
+    public var bytes: Int64? { Size.bytes(size) }
+    public var id: String { path }
+
+    public static let file = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".config/mole/clean-list.txt")
+
+    public static func read(_ text: String) -> [Candidate] {
+        var seen = Set<String>(), section = ""
+        return text.components(separatedBy: "\n").compactMap { line in
+            if let m = line.wholeMatch(of: /=== (.+) ===/) { section = String(m.1); return nil }
+            guard line.hasPrefix("/") else { return nil }
+            let at = line.range(of: "  # ", options: .backwards)
+            let path = String(at.map { line[..<$0.lowerBound] } ?? line[...])
+            return seen.insert(path).inserted ? Candidate(path: path, size: at.map { String(line[$0.upperBound...]) } ?? "", section: section) : nil
+        }
+    }
+}

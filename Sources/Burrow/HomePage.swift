@@ -20,7 +20,7 @@ struct HomePage: View {
                 Heap().fill(LinearGradient(colors: [Owner.apps.color, Color.pair(0xb86a1e, 0xa3601c)], startPoint: .top, endPoint: .bottom))
                     .frame(width: 60 + 90 * model.lookProgress, height: 70 * model.lookProgress)
                     .position(x: size.width - 206, y: horizon + Ground.hill(size.width - 206, in: size.width, 14) + 8 - 35 * model.lookProgress)
-                    .opacity(model.looking ? 1 : 0).animation(still ? nil : .smooth(duration: 1.2), value: model.lookProgress).animation(.easeOut(duration: 0.6), value: model.looking).accessibilityHidden(true)
+                    .opacity(model.digging ? 1 : 0).animation(still ? nil : .smooth(duration: 1.2), value: model.lookProgress).animation(.easeOut(duration: 0.6), value: model.digging).accessibilityHidden(true)
                 ForEach(layers) { l in
                     // The label on it does the same, and is the one keyboards and VoiceOver find.
                     Button { show(l) } label: {
@@ -93,10 +93,10 @@ struct HomePage: View {
     private func layers(_ horizon: CGFloat, _ size: CGSize) -> [Layer] {
         let r = model.disk[""]
         var all = [
-            Layer(id: "caches", title: "Caches", about: Owner.caches.about, size: r?.total(.caches) ?? 0, color: Owner.caches.color, owner: .caches),
+            Layer(id: "caches", title: model.advanced ? "Caches" : "Temporary files", about: Owner.caches.about, size: r?.total(.caches) ?? 0, color: Owner.caches.color, owner: .caches),
             Layer(id: "apps", title: "Apps and their data", about: Owner.apps.about, size: r?.total(.apps) ?? 0, color: Owner.apps.color, owner: .apps),
             Layer(id: "you", title: "Your files", about: Owner.you.about, size: r?.total(.you) ?? 0, color: Owner.you.color, owner: .you),
-            Layer(id: "rock", title: "macOS and what Mole can't see", about: "macOS itself, its snapshots and closed folders.", size: (r?.total(.system) ?? 0) + (r?.unmeasured ?? 0), color: Owner.system.color, owner: .system),
+            Layer(id: "rock", title: model.advanced ? "macOS and what Mole can't see" : "macOS and the rest", about: "macOS itself, its snapshots and closed folders.", size: (r?.total(.system) ?? 0) + (r?.unmeasured ?? 0), color: Owner.system.color, owner: .system),
         ]
         let deep = size.height - horizon, sum = Double(max(all.reduce(0) { $0 + $1.size }, 1))
         var y = horizon
@@ -140,7 +140,7 @@ struct HomePage: View {
         let wide = 372.0, room = CGRect(x: size.width - wide - 28, y: horizon + 74, width: wide, height: 0)
         let hole = CGPoint(x: room.minX + 84, y: horizon + Ground.hill(room.minX + 84, in: size.width, 14))
         return ZStack(alignment: .topLeading) {
-            if model.looking { Dirt().frame(width: 220, height: 110).offset(x: hole.x - 110, y: hole.y - 104).allowsHitTesting(false).accessibilityHidden(true) }
+            if model.digging { Dirt().frame(width: 280, height: 130).offset(x: hole.x - 140, y: hole.y - 124).allowsHitTesting(false).accessibilityHidden(true) }
             // Open at the grass, so nothing of the tunnel shows in the sky.
             Path { p in
                 p.move(to: CGPoint(x: hole.x, y: hole.y - 30))
@@ -150,10 +150,8 @@ struct HomePage: View {
             .stroke(Color.hollow, style: StrokeStyle(lineWidth: 62, lineCap: .butt))
             .clipShape(Ground(top: horizon))
             .allowsHitTesting(false)
-            MoleFigure(digging: model.looking).offset(x: hole.x - (model.looking ? 2 : 26), y: hole.y - (model.looking ? -32 : 30))
-                .animation(still ? nil : .spring(duration: 0.5, bounce: 0.25), value: model.looking)
-                .allowsHitTesting(false).accessibilityHidden(true)
-            Finds().frame(width: wide).background(Color.hollow, in: RoundedRectangle(cornerRadius: 34)).offset(x: room.minX, y: room.minY)
+            MoleFigure(mood: model.digging ? .digging : model.chore?.happy == true ? .happy : .calm, width: 156).offset(x: hole.x - 78, y: hole.y - 126)
+            Group { if model.advanced { Finds() } else { JunkCard() } }.frame(width: wide).background(Color.hollow, in: RoundedRectangle(cornerRadius: 34)).offset(x: room.minX, y: room.minY)
         }
     }
 }
@@ -183,20 +181,11 @@ private struct Finds: View {
                     Text("Make some space").font(.wide(22))
                     Text("Mole looks for caches, old project files, installers and unused Intel code. Looking deletes nothing.").font(.system(size: 13)).foregroundStyle(Color.hollowSoft).fixedSize(horizontal: false, vertical: true)
                 }
-                Button("Look for Space") { model.lookForSpace() }.buttonStyle(Find())
+                Button("Look for Space") { model.lookForSpace() }.buttonStyle(BigPill())
             }
         }
         .foregroundStyle(Color.hollowInk).padding(24).frame(maxWidth: .infinity, alignment: .leading)
         .animation(.smooth(duration: 0.3), value: begun)
-    }
-
-    private struct Find: ButtonStyle {
-        func makeBody(configuration c: Configuration) -> some View {
-            Hover { over in
-                c.label.font(.system(size: 15, weight: .semibold)).foregroundStyle(Color(red: 0.06, green: 0.15, blue: 0.10)).padding(.horizontal, 22).frame(height: 42)
-                    .background(over ? Color(red: 0.62, green: 0.90, blue: 0.75) : Color(red: 0.48, green: 0.82, blue: 0.64), in: Capsule()).opacity(c.isPressed ? 0.8 : 1)
-            }
-        }
     }
 
     private func row(_ f: AppModel.Finder, _ job: PreviewJob) -> some View {

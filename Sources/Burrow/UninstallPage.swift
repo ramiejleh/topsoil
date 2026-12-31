@@ -23,12 +23,13 @@ struct UninstallPage: View {
 
     var body: some View {
         let job = model.job("uninstall")
-        PageLayout(about: "Removes apps together with the files they leave around the system. Everything goes to the Trash unless you turn that off. Quit the apps first.") {
-            PreviewButtons(title: picked.count == 1 ? "Uninstall 1 app" : "Uninstall \(picked.count) apps", job: job, args: args, look: "Preview", verb: "Uninstall…",
+        PageLayout(about: model.advanced ? "Removes apps together with the files they leave around the system. Everything goes to the Trash unless you turn that off. Quit the apps first."
+                                         : "Pick the apps you no longer use. Burrow removes them with the leftovers that are clearly theirs.") {
+            if !model.advanced { RemoveButton(apps: model.apps.filter { picked.contains($0.id) }, args: args) } else { PreviewButtons(title: picked.count == 1 ? "Uninstall 1 app" : "Uninstall \(picked.count) apps", job: job, args: args, look: "Preview", verb: "Uninstall…",
                            confirm: permanent ? "The apps and their files are deleted right away and cannot be restored from the Trash. Mole shows its plan and asks once more below." : nil)
-                .disabled(picked.isEmpty)
+                .disabled(picked.isEmpty) }
         } options: {} content: {
-            HStack(spacing: 0) {
+            if let c = model.chore, c.kind == .uninstall { ChoreView(chore: c) } else { HStack(spacing: 0) {
                 VStack(spacing: 0) {
                     HStack(spacing: 8) {
                         TextField("Find an app", text: $search, prompt: Text("Find an app")).textFieldStyle(.plain).padding(.horizontal, 14).frame(height: 32).background(Color.raised, in: Capsule())
@@ -41,6 +42,7 @@ struct UninstallPage: View {
                     }
                 }
                 .frame(minWidth: 420)
+                if model.advanced {
                 Color.line.frame(width: 1)
                 VStack(alignment: .leading, spacing: 0) {
                     if !picked.isEmpty {
@@ -54,7 +56,8 @@ struct UninstallPage: View {
                     PreviewResults(job: job, look: "Preview", idle: picked.isEmpty ? "Click the apps you no longer use." : "Preview shows every file that would go. Nothing is touched yet.", owner: { Self.owner($1) }, totals: totals(job))
                 }
                 .frame(width: 440)
-            }
+                }
+            } }
         }
         .task(id: model.changes) { await model.readApps(); picked.formIntersection(model.apps.map(\.id)) }
     }
@@ -67,7 +70,7 @@ struct UninstallPage: View {
                 Image(nsImage: Icons.of(a.path)).resizable().frame(width: 34, height: 34)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(a.name).font(.system(size: 14, weight: .medium)).lineLimit(1)
-                    HStack(spacing: 5) { Swatch(owner: a.maker == "Apple" ? .system : .apps); Text(a.maker == "App" ? "Other" : a.maker).font(.callout).foregroundStyle(Color.inkSoft) }
+                    if model.advanced { HStack(spacing: 5) { Swatch(owner: a.maker == "Apple" ? .system : .apps); Text(a.maker == "App" ? "Other" : a.maker).font(.callout).foregroundStyle(Color.inkSoft) } }
                 }
                 Spacer()
                 Text(Size.text(a.size)).monospacedDigit()

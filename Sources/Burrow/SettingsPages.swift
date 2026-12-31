@@ -29,24 +29,28 @@ struct SettingsPage: View {
     @State private var removing = false
 
     var body: some View {
-        PageLayout(about: "Access, updates and Mole itself.") {} options: {} content: {
+        PageLayout(about: model.advanced ? "Access, updates and Mole itself." : "What Burrow may see, and how much it shows you.") {} options: {} content: {
         Form {
-            Section("Touch ID for admin access") {
+            Section("Advanced") {
+                Toggle("Show every tool", isOn: Binding(get: { model.advanced }, set: { model.advanced = $0 }))
+                Text("Adds project files, installers and Intel code, every single file in a scan, protected lists, history, and Mole's own terminal.").foregroundStyle(Color.inkSoft)
+            }
+            if model.advanced { Section("Touch ID for admin access") {
                 LabeledContent(touchID) {
                     if touchID != "On" { Button("Turn On…") { model.open("Turn on Touch ID", ["touchid", "enable"]) } }
                     if touchID != "Off" { Button("Turn Off…") { model.open("Turn off Touch ID", ["touchid", "disable"]) } }
                 }
                 Text("Lets you approve admin access in a terminal with your fingerprint. This changes a system setting for every terminal command, not only Mole.").foregroundStyle(Color.inkSoft)
-            }
+            } }
             Section("Full Disk Access") {
                 LabeledContent(model.access == .on ? "On" : model.access == .off ? "Off" : "Unknown") {
                     Button(model.access == .on ? "Change in System Settings" : "Open System Settings") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!) }
                 }
                 Text(model.access == .on
-                    ? "Mole can measure protected folders and empty the Trash."
-                    : "Lets Mole measure protected folders and empty the Trash. Turn on Burrow in the list, then quit Burrow and open it again.").foregroundStyle(Color.inkSoft)
+                    ? "Burrow can look in protected folders and empty the Trash."
+                    : "Lets Burrow look in protected folders and empty the Trash. Turn on Burrow in the list, then quit Burrow and open it again.").foregroundStyle(Color.inkSoft)
             }
-            Section("Terminal") {
+            if model.advanced { Section("Terminal") {
                 LabeledContent("Tab completion for mo") {
                     Button("Preview") { model.open("Preview tab completion", ["completion", "--dry-run"]) }
                     Button("Set Up…") { model.open("Set up tab completion", ["completion"]) }
@@ -73,7 +77,7 @@ struct SettingsPage: View {
                             Button("Remove Mole", role: .destructive) { model.open("Remove Mole", ["remove"]) }
                         } message: { Text("Burrow cannot do anything without it. Your protected lists go to the Trash.") }
                 }
-            }
+            } }
         }
         .formStyle(.grouped).scrollContentBackground(.hidden)
         }

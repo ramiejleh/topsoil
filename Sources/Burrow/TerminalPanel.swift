@@ -10,6 +10,8 @@ import BurrowKit
     let command: String
     private(set) var running = true
     private(set) var code: Int32?
+    /// Out of sight, for a simple uninstall. Shown as soon as Mole needs something only the user can give.
+    var hidden = false
     @ObservationIgnored let view: LocalProcessTerminalView
     @ObservationIgnored private var watcher: Watcher?
 

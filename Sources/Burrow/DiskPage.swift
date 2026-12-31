@@ -65,8 +65,8 @@ struct DiskPage: View {
         } options: {
             Button("Choose Folder…") { pick() }
             Button("Scan Again") { Measurements.forget(); model.disk = [:]; again += 1 }.disabled(model.disk[place] == nil)
-            Button("Mole's Explorer") { model.open("Disk explorer", ["analyze"] + (trail.last.map { [$0] } ?? [])) }
-                .help("Opens Mole's own explorer below. It can also move items to the Trash.")
+            if model.advanced { Button("Mole's Explorer") { model.open("Disk explorer", ["analyze"] + (trail.last.map { [$0] } ?? [])) }
+                .help("Opens Mole's own explorer below. It can also move items to the Trash.") }
         } content: {
             if let r = model.disk[place] { report(r) } else {
                 Digging(title: "Measuring", text: "This can take a minute or two.")

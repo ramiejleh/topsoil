@@ -6,7 +6,14 @@ public struct ListFile: Sendable {
     public let url: URL
     public init(_ url: URL) { self.url = url }
 
-    private static let folder = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".config/mole")
+    static let realFolder = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".config/mole")
+    /// Debug builds can try a clean with a stand-in for Mole and its settings.
+    static let folder: URL = {
+        #if DEBUG
+        if let f = ProcessInfo.processInfo.environment["BURROW_CONFIG"] { return URL(fileURLWithPath: f) }
+        #endif
+        return realFolder
+    }()
     public static let clean = ListFile(folder.appendingPathComponent("whitelist"))
     public static let optimize = ListFile(folder.appendingPathComponent("whitelist_optimize"))
     public static let purge = ListFile(folder.appendingPathComponent("purge_paths"))
@@ -50,7 +57,7 @@ public struct ListFile: Sendable {
     }
 
     /// Written whole and swapped in, so Mole never reads half a list. A link is followed, not replaced.
-    private func write(_ text: String) throws {
+    func write(_ text: String) throws {
         let target = url.resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(text.utf8).write(to: target, options: .atomic)

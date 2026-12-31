@@ -9,6 +9,7 @@ import BurrowKit
     static func runIfAsked(_ model: AppModel) async {
         let env = ProcessInfo.processInfo.environment
         if env["BURROW_LAYOUT"] != nil { await checkLayout(model) }
+        if let folder = env["BURROW_STORY"] { await story(model, folder) }
         if let list = env["BURROW_STALLS"] { await stalls(model, list) }
         if let clicks = env["BURROW_CLICKS"] { await click(clicks, model) }
         guard let folder = env["BURROW_SNAPSHOT"] else { return }
@@ -18,7 +19,7 @@ import BurrowKit
             w.level = .floating
             w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             w.orderFrontRegardless()
-            if env["BURROW_SMALL"] != nil { w.setContentSize(NSSize(width: 960, height: 600)) }
+            if env["BURROW_SMALL"] != nil { w.setContentSize(NSSize(width: 960, height: 660)) }
         }
         let only = env["BURROW_PAGES"]?.components(separatedBy: ",")
         let pages = Page.allCases.filter { only?.contains($0.rawValue) ?? true }
@@ -74,6 +75,74 @@ import BurrowKit
         NSApp.terminate(nil)
     }
 
+    /// BURROW_STORY=<folder> goes through simple mode from scan to clean, tune-up and uninstall, and draws each step.
+    /// It really runs those commands, so it refuses to start without a stand-in for Mole (scripts/pretend-mo).
+    private static func story(_ model: AppModel, _ folder: String) async {
+        let env = ProcessInfo.processInfo.environment
+        guard env["BURROW_MO"] != nil, env["BURROW_CONFIG"] != nil else { print("needs BURROW_MO and BURROW_CONFIG"); return NSApp.terminate(nil) }
+        if let look = env["BURROW_APPEARANCE"] { NSApp.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua) }
+        if let w = NSApp.windows.first(where: { $0.isVisible }) { w.setContentSize(env["BURROW_SMALL"] == nil ? NSSize(width: 1080, height: 740) : NSSize(width: 960, height: 660)) }
+        func shot(_ name: String, _ wait: Double = 0.9) async { try? await Task.sleep(for: .seconds(wait)); save("\(folder)/\(name).png") }
+        func wait(_ most: Double = 20, _ until: () -> Bool) async { for _ in 0..<Int(most * 10) where !until() { try? await Task.sleep(for: .milliseconds(100)) } }
+        setlinebuf(stdout)
+        model.advanced = false
+        if env["BURROW_PAGES"] != "Apps" {
+        model.page = .home
+        await wait { model.disk[""] != nil && model.status != nil }
+        await shot("1 start")
+        model.findJunk()
+        await shot("2 looking", 1.6)
+        await wait { !model.job("clean").working }
+        await shot("3 found")
+        let before = ListFile.clean.exists
+        model.cleanJunk(emptyTrash: false)
+        await shot("4 cleaning", 1.6)
+        await wait { model.chore?.working == false }
+        print("clean:", model.chore.map { "\($0.state)" } ?? "none", "own list before:", before, "after:", ListFile.clean.exists)
+        await shot("5 clean")
+        model.chore = nil
+        model.page = .optimize
+        await shot("6 tune-up")
+        model.tuneUp()
+        await wait { model.chore?.working == false }
+        print("tune-up:", model.chore.map { "\($0.state)" } ?? "none")
+        await shot("7 tuned")
+        model.chore = nil
+        }
+        model.page = .uninstall
+        await wait(40) { !model.apps.isEmpty && !model.readingApps }
+        await shot("8 apps")
+        // The real button: picks an app, looks up what belongs to it, and stops at the question.
+        for (x, y) in [(300.0, 428.0), ((NSApp.windows.first { $0.isVisible }?.frame.width ?? 0) - 80, 80)] {
+            guard let w = NSApp.windows.first(where: { $0.isVisible }) else { break }
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                if let e = NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: w.frame.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { NSApp.postEvent(e, atStart: false) }
+            }
+            await shot("8 picked", 0.8)
+        }
+        await wait(45) { model.problem != nil || NSApp.windows.contains { $0.attachedSheet != nil } }
+        if let sheet = NSApp.windows.compactMap(\.attachedSheet).first {
+            func texts(_ v: NSView) -> [String] { ((v as? NSTextField).map { [$0.stringValue] } ?? []) + ((v as? NSButton).map { ["[\($0.title)]"] } ?? []) + v.subviews.flatMap(texts) }
+            print("asked:", sheet.contentView.map(texts) ?? [])
+            sheet.sheetParent?.endSheet(sheet, returnCode: .cancel)
+        } else { print("not asked, problem:", model.problem ?? "none") }
+        model.problem = nil
+        for (name, count) in [("Pretend", 1), ("Wrong", 1), ("Secret", 1)] {
+            model.uninstall("Removing \(name)", Array(repeating: name, count: count), undo: true)
+            await shot("9 \(name)", 1)
+            await wait(8) { model.chore?.working == false || model.run?.hidden == false }
+            print("uninstall \(name):", model.chore.map { "\($0.state)" } ?? "none", "terminal shown:", model.run.map { !$0.hidden } ?? false)
+            await shot("10 \(name)")
+            model.run?.stop()
+            await wait(5) { model.chore?.working == false }
+            model.run = nil
+            model.chore = nil
+        }
+        model.page = .settings
+        await shot("11 settings")
+        NSApp.terminate(nil)
+    }
+
     /// BURROW_STALLS=<a clean-list.txt> goes through the app with that scan loaded, and prints the longest
     /// time the window could not answer during each step. Above 100 ms feels slow.
     private static func stalls(_ model: AppModel, _ list: String) async {
@@ -100,6 +169,7 @@ import BurrowKit
                 if let e = NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: w.frame.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { NSApp.postEvent(e, atStart: false) }
             }
         }
+        model.advanced = ProcessInfo.processInfo.environment["BURROW_SIMPLE"] == nil
         while model.disk[""] == nil { try? await Task.sleep(for: .milliseconds(300)) }
         await model.readApps()
         let job = model.job("clean"), found = Candidate.read(text), sum = found.reduce(Int64(0)) { $0 + ($1.bytes ?? 0) }
@@ -173,8 +243,9 @@ import BurrowKit
     /// BURROW_LAYOUT=1 opens the terminal on every page, at two window sizes, and reports any page
     /// where part of it lands outside the window.
     private static func checkLayout(_ model: AppModel) async {
+        model.advanced = true
         var bad = 0
-        for size in [NSSize(width: 960, height: 600), NSSize(width: 1080, height: 740)] {
+        for size in [NSSize(width: 960, height: 660), NSSize(width: 1080, height: 740)] {
             for page in Page.allCases {
                 model.run = nil
                 model.page = page

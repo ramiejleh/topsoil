@@ -9,8 +9,9 @@ BIN="$(swift build -c release --show-bin-path)"
 APP="$HERE/build/Burrow.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/Burrow" "$APP/Contents/MacOS/Burrow"
-if [[ ! -f build/Burrow.icns || scripts/make-icon.swift -nt build/Burrow.icns ]]; then
-  swift scripts/make-icon.swift build/Burrow.iconset
+if [[ ! -f build/Burrow.icns || scripts/make-icon.swift -nt build/Burrow.icns || Sources/Burrow/MoleFigure.swift -nt build/Burrow.icns ]]; then
+  swiftc -parse-as-library -o build/make-icon scripts/make-icon.swift Sources/Burrow/MoleFigure.swift
+  build/make-icon build/Burrow.iconset
   iconutil -c icns build/Burrow.iconset -o build/Burrow.icns
 fi
 cp build/Burrow.icns "$APP/Contents/Resources/Burrow.icns"

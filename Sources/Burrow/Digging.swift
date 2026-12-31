@@ -1,30 +1,5 @@
 import SwiftUI
 
-/// Looks out of its hole. While Mole is looking for space it digs.
-struct MoleFigure: View {
-    var digging = false
-    @Environment(\.accessibilityReduceMotion) private var still
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !digging || still)) { time in
-            let t = digging && !still ? time.date.timeIntervalSinceReferenceDate * 11 : 0
-            ZStack(alignment: .top) {
-                UnevenRoundedRectangle(topLeadingRadius: 26, bottomLeadingRadius: 10, bottomTrailingRadius: 10, topTrailingRadius: 26)
-                    .fill(LinearGradient(stops: [.init(color: .pair(0x6a564b, 0x7d685c), location: 0.5), .init(color: .hollow, location: 0.8)], startPoint: .top, endPoint: .bottom)).frame(width: 52, height: 72)
-                HStack(spacing: 17) { eye; eye }.foregroundStyle(Color(red: 0.1, green: 0.07, blue: 0.05)).padding(.top, 15)
-                Ellipse().fill(Self.skin).frame(width: 24, height: 16).padding(.top, 19)
-                Ellipse().fill(Color(red: 0.84, green: 0.42, blue: 0.44)).frame(width: 10, height: 7).padding(.top, 19)
-                HStack(spacing: 28) { paw.offset(y: sin(t) * 6); paw.offset(y: -sin(t) * 6) }.padding(.top, 33)
-            }
-            .frame(width: 52, height: 72, alignment: .top)
-            .rotationEffect(.degrees(sin(t) * 3), anchor: .bottom).offset(y: abs(cos(t)) * -2 * (t == 0 ? 0 : 1))
-        }
-    }
-    private static let skin = Color(red: 0.86, green: 0.70, blue: 0.62)
-    private var eye: some View { Circle().frame(width: 4, height: 4) }
-    private var paw: some View { Capsule().fill(Self.skin).frame(width: 15, height: 10) }
-}
-
 /// Earth thrown out of the hole, from the bottom centre of its frame.
 struct Dirt: View {
     @Environment(\.accessibilityReduceMotion) private var still
@@ -87,12 +62,10 @@ struct Digging: View {
     var body: some View {
         VStack(spacing: 10) {
             ZStack(alignment: .bottom) {
-                Dirt().frame(width: 200, height: 90).padding(.bottom, 26)
-                MoleFigure(digging: true).padding(.bottom, 6)
-                UnevenRoundedRectangle(topLeadingRadius: 16, bottomLeadingRadius: 14, bottomTrailingRadius: 14, topTrailingRadius: 16).fill(Color.pair(0xea9438, 0xdd852e)).frame(width: 190, height: 30)
-                    .overlay(alignment: .top) { Capsule().fill(Color.grass).frame(height: 7) }
+                Dirt().frame(width: 240, height: 110).padding(.bottom, 22)
+                MoleFigure(mood: .digging, width: 150)
             }
-            .frame(height: 122).accessibilityHidden(true)
+            .accessibilityHidden(true)
             Text(title).font(.wide(20)).monospacedDigit().contentTransition(.numericText()).animation(.smooth, value: title)
             Text(text).foregroundStyle(Color.inkSoft).multilineTextAlignment(.center)
             DigBar(value: value).frame(width: 280).padding(.top, 4)

@@ -1,0 +1,38 @@
+#!/bin/bash
+# A stand-in for Mole, for trying the simple clean, tune-up and uninstall without deleting anything.
+# Reading goes to the real mo. Used with BURROW_STORY, see the README.
+REAL=/opt/homebrew/bin/mo
+C="${BURROW_CONFIG:?}"
+sections() { for s in "User essentials" "Browsers" "Developer tools" "Apps & utilities" "Large files"; do echo; echo "➤ $s"; echo "  → Something · 1MB dry"; sleep 0.5; done; }
+case "$*" in
+  "clean --dry-run")
+    sections
+    cat > "$C/clean-list.txt" <<LIST
+=== User essentials ===
+$HOME/Library/Caches/com.example.one  # 812MB
+$HOME/.Trash/old film.mov  # 1.4GB
+=== Browsers ===
+$HOME/Library/Caches/Firefox  # 1.2GB
+=== Developer tools ===
+$HOME/.npm/_cacache  # 640MB
+$HOME/Library/Developer/Xcode/Products/Thing.app  # 90MB
+=== App leftovers ===
+$HOME/Library/Application Support/Old App  # 22MB
+LIST
+    echo; echo "====="; echo "Potential space: 4.16GB · 6 items"; echo "=====" ;;
+  "clean")
+    cp "$C/whitelist" "$C/list-during-clean.txt" 2> /dev/null
+    sections; echo "====="; echo "Removed: 2.65GB · 3 items"; echo "=====" ;;
+  "optimize") echo "➤ Finder Cache Refresh"; sleep 1; echo "  ✓ Done"; echo "====="; echo "Applied 3 optimizations"; echo "=====" ;;
+  uninstall\ [A-Z]*)
+    [[ -t 0 ]] || { echo "needs a terminal"; exit 1; }
+    n=1; [[ "$2" == Wrong ]] && n=3
+    sleep 1; printf '➤ Remove %s app, 200MB  Enter confirm, ESC cancel: ' "$n"
+    # Mole throws away what was typed before it listens.
+    while read -r -s -n1 -t 1 _; do :; done
+    IFS= read -r -s -n1 key
+    [[ "$key" == $'\e' ]] && { echo; echo cancelled; exit 2; }
+    [[ "$2" == Secret ]] && { printf '\nEnter your credentials:\nPassword:'; read -r -s _; }
+    printf '\nUninstalling...\n'; sleep 1; echo "Uninstall complete" ;;
+  *) exec "$REAL" "$@" ;;
+esac

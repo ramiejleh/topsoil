@@ -17,6 +17,9 @@ import BurrowKit
     private(set) var toCheck: [Candidate] = []
     var checked = false
     private(set) var totals: [Owner: Int64] = [:]
+    /// The same scan as the simple clean sees it.
+    private(set) var junk = Junk([])
+    private(set) var ended = Date.distantPast
     private var task: Task<Void, Never>?
     private var current = UUID()
 
@@ -72,14 +75,40 @@ import BurrowKit
     func finish(_ end: State, _ list: [Candidate]) {
         candidates = list
         toCheck = list.filter { !$0.isClearlyCache }
+        junk = Junk(list)
+        ended = .now
         totals = list.reduce(into: [:]) { $0[$1.owner, default: 0] += $1.bytes ?? 0 }
         state = end
     }
     func reset() { task?.cancel(); state = .idle }
 }
 
+/// A clean, tune-up or uninstall without the terminal.
+@MainActor @Observable final class Chore {
+    enum Kind { case clean, tuneUp, uninstall }
+    enum State { case working, done(String, String), failed(String) }
+    let kind: Kind
+    let title: String
+    fileprivate(set) var state = State.working
+    /// Where Mole is now, and everything it printed, for who wants to know.
+    fileprivate(set) var step: String?
+    fileprivate(set) var log = ""
+    fileprivate var task: Task<Void, Never>?
+    init(_ kind: Kind, _ title: String) { self.kind = kind; self.title = title }
+    var working: Bool { if case .working = state { true } else { false } }
+    var happy: Bool { if case .done = state { true } else { false } }
+    var progress: Double? { kind == .clean ? DryRun.cleanProgress(step) : nil }
+    func stop() { task?.cancel() }
+}
+
 @MainActor @Observable final class AppModel {
     var page = Page.home
+    /// Shows every tool, every file and Mole's own terminal. Off, Burrow is one button and plain words.
+    var advanced = UserDefaults.standard.bool(forKey: "advanced") { didSet { UserDefaults.standard.set(advanced, forKey: "advanced") } }
+    var chore: Chore?
+    /// The scan was too old to clean by, so there is a new one first.
+    private(set) var again = false
+    var busy: Bool { chore?.working == true || run?.running == true }
     var status: Status?
     /// Set when a layer on Home is clicked: Disk opens showing only that owner.
     var diskOnly: Owner?
@@ -118,8 +147,10 @@ import BurrowKit
         if access != .unknown { UserDefaults.standard.set(access == .on, forKey: "hadAccess") }
     }
 
+    var digging: Bool { looking || chore?.working == true || !advanced && job("clean").working }
     /// The clean scan takes nearly all of the time.
     var lookProgress: Double {
+        if !advanced, !looking { return digging ? chore?.progress ?? job("clean").progress ?? 0.3 : 0 }
         guard looking else { return 0 }
         let clean = job("clean"), quick = Self.finders.dropFirst().filter { job($0.tool).found != nil }.count
         return (clean.working ? clean.progress ?? 0 : 1) * 0.94 + Double(quick) * 0.02
@@ -155,6 +186,7 @@ import BurrowKit
     }
 
     func start() async {
+        if chore?.working != true { try? KeepList.clean.giveBack() }
         if let out = try? await Mole.run(["--version"]) { version = out.text.trimmingCharacters(in: .whitespacesAndNewlines) }
     }
 
@@ -177,15 +209,108 @@ import BurrowKit
             problem = "\(run.title) is still running. Finish or stop it first."
             return
         }
-        run = TerminalRun(title: title, executable: executable, args: args) { [weak self] in
-            guard let self else { return }
-            changes += 1
-            // Old previews no longer hold once something was really removed.
-            if args.first == "analyze" { disk = [:] }
-            if tools.contains(args.first ?? ""), !args.contains("--dry-run") {
-                disk = [:]
-                jobs.values.filter { !$0.working }.forEach { $0.reset() } }
-            Task { await self.start() }
+        if chore?.working == true { problem = "\(chore!.title) is not finished yet."; return }
+        run = TerminalRun(title: title, executable: executable, args: args) { [weak self] in self?.ended(args) }
+    }
+
+    private func ended(_ args: [String]) {
+        changes += 1
+        // Old previews no longer hold once something was really removed.
+        if args.first == "analyze" { disk = [:] }
+        if tools.contains(args.first ?? ""), !args.contains("--dry-run") {
+            disk = [:]
+            jobs.values.filter { !$0.working }.forEach { $0.reset() }
+        }
+        Task { await self.start() }
+    }
+
+    // MARK: Without the terminal
+
+    /// Reading only.
+    func findJunk(again: Bool = false) {
+        guard !busy else { return }
+        chore = nil
+        self.again = again
+        job("clean").start(["clean", "--dry-run"])
+    }
+
+    /// Deletes only what the scan showed as plain junk. Everything else Mole would take is lent to its keep list first.
+    func cleanJunk(emptyTrash: Bool) {
+        let job = job("clean")
+        guard !busy, job.ready else { return }
+        // Too much can have changed since then to still know what Mole will find.
+        if job.ended.timeIntervalSinceNow < -600 { findJunk(again: true); return }
+        let c = Chore(.clean, "Cleaning"), keep = job.junk.kept + (emptyTrash ? [] : [KeepList.trash])
+        chore = c
+        c.task = Task {
+            do {
+                try await Task.detached { try KeepList.clean.lend(keep) }.value
+                let out: Result<Output, Error>
+                do { out = .success(try await run(c, ["clean"])) } catch { out = .failure(error) }
+                try KeepList.clean.giveBack()
+                let o = try out.get()
+                if o.code == 0 {
+                    let gone = Junk.removed(o.text)
+                    c.state = .done(gone.map { "\(Size.text($0)) cleaned" } ?? "Already clean", gone == nil ? "There was nothing left to take away." : "Your Mac has a bit more room to breathe.")
+                } else { c.state = .failed("The clean stopped before it was finished.") }
+            } catch { c.state = .failed(error is CancellationError ? "Stopped. What was already cleaned stays cleaned." : error.localizedDescription) }
+            ended(["clean"])
+        }
+    }
+
+    func tuneUp() {
+        guard !busy else { return }
+        let c = Chore(.tuneUp, "The tune-up")
+        chore = c
+        c.task = Task {
+            do {
+                let o = try await run(c, ["optimize"])
+                c.state = o.code == 0 ? .done("All tuned up", "Icons, previews and settings are fresh again.") : .failed("The tune-up stopped before it was finished.")
+            } catch { c.state = .failed(error is CancellationError ? "Stopped." : error.localizedDescription) }
+            ended(["optimize"])
+        }
+    }
+
+    private func run(_ c: Chore, _ args: [String]) async throws -> Output {
+        let o = try await Mole.run(args) { text in
+            let step = DryRun(text).sections.last?.title
+            Task { @MainActor in if let step, !step.isEmpty { c.step = step } }
+        }
+        c.log = DryRun(o.text + "\n" + o.errors).raw
+        return o
+    }
+
+    /// Mole only uninstalls in a terminal, so it gets one out of sight. The user said yes in Burrow, so
+    /// Burrow answers the one question, and only if it is about the same number of apps.
+    func uninstall(_ title: String, _ names: [String], undo: Bool) {
+        guard !busy, let mo = Mole.path else { return }
+        let c = Chore(.uninstall, title), args = ["uninstall"] + names
+        let r = TerminalRun(title: title, executable: mo, args: args) { [weak self] in
+            guard let self, let r = run else { return }
+            c.log = r.text
+            if r.code == 0, r.text.contains("Uninstall complete") { c.state = .done(names.count == 1 ? "It's gone" : "They're gone", undo ? "Everything is in the Trash, in case you change your mind." : "Your Mac has a bit more room to breathe.") }
+            else { c.state = .failed(r.code == 2 ? "Something changed since you picked. Nothing was removed." : "Not everything could be removed.") }
+            if r.hidden { run = nil }
+            ended(args)
+        }
+        r.hidden = true
+        chore = c
+        run = r
+        Task {
+            var asked = "", waited = 0
+            while r.running, r.hidden {
+                try? await Task.sleep(for: .milliseconds(400))
+                // The question can be broken over two lines.
+                let text = r.text.replacingOccurrences(of: "\n", with: "")
+                if text.contains("Enter your credentials") || text.contains("Password:") { r.hidden = false; return }
+                guard text.contains("Enter confirm"), text.hasSuffix("cancel:") || text.trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters)).hasSuffix("cancel:") else { continue }
+                // Mole throws away keys pressed before it listens, so the answer is given again if nothing happened.
+                if asked == text { waited += 1; if waited < 6 { continue } }
+                asked = text
+                waited = 0
+                try? await Task.sleep(for: .milliseconds(500))
+                r.view.send(txt: text.contains("Remove \(names.count) app") ? "\r" : "\u{1b}")
+            }
         }
     }
 

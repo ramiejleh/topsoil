@@ -9,7 +9,7 @@ struct BurrowApp: App {
     var body: some Scene {
         Window("Burrow", id: "main") {
             RootView().environment(model).tint(.grass)
-                .frame(minWidth: 960, minHeight: 600)
+                .frame(minWidth: 960, minHeight: 660)
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.checkAccess() }
                 .task {
                     delegate.model = model
@@ -25,7 +25,7 @@ struct BurrowApp: App {
             CommandGroup(replacing: .newItem) {}
             CommandGroup(replacing: .appSettings) { Button("Settings…") { model.page = .settings }.keyboardShortcut(",") }
             CommandMenu("Go") {
-                ForEach(Array(Page.places.enumerated()), id: \.offset) { i, place in
+                ForEach(Array(Page.places(model.advanced).enumerated()), id: \.offset) { i, place in
                     Button(place.0) { model.page = place.1[0] }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)")))
                 }
             }
@@ -37,14 +37,16 @@ final class Delegate: NSObject, NSApplicationDelegate {
     @MainActor weak var model: AppModel?
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
     @MainActor func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
-        guard let run = model?.run, run.running else { return .terminateNow }
+        guard let model, model.busy else { return .terminateNow }
+        let run = model.run?.running == true ? model.run : nil
         let a = NSAlert()
-        a.messageText = "\(run.title) is still running"
+        a.messageText = "\(run?.title ?? model.chore?.title ?? "Mole") is still running"
         a.informativeText = "Quitting now stops Mole partway through."
         a.addButton(withTitle: "Keep Running")
         a.addButton(withTitle: "Stop and Quit")
         guard a.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
-        run.stop()
+        run?.stop()
+        model.chore?.stop()
         return .terminateNow
     }
 }
@@ -60,9 +62,11 @@ enum Page: String, CaseIterable, Identifiable {
     case settings = "Settings", protected = "Protected"
     var id: String { rawValue }
 
-    static let places: [(String, [Page])] = [("Home", [.home]), ("Clean", [.clean, .purge, .installers, .slim]), ("Apps", [.uninstall]), ("Disk", [.disk]), ("Health", [.health, .optimize])]
-    static let aside: [(String, [Page])] = [("History", [.history]), ("Settings", [.settings, .protected])]
-    var neighbours: [Page] { (Self.places + Self.aside).first { $0.1.contains(self) }?.1 ?? [self] }
+    static func places(_ advanced: Bool) -> [(String, [Page])] {
+        [("Home", [.home])] + (advanced ? [("Clean", [.clean, .purge, .installers, .slim])] : []) + [("Apps", [.uninstall]), ("Disk", [.disk]), ("Health", [.health, .optimize])]
+    }
+    static func aside(_ advanced: Bool) -> [(String, [Page])] { advanced ? [("History", [.history]), ("Settings", [.settings, .protected])] : [("Settings", [.settings])] }
+    func neighbours(_ advanced: Bool) -> [Page] { (Self.places(advanced) + Self.aside(advanced)).first { $0.1.contains(self) }?.1 ?? [self] }
 }
 
 struct RootView: View {
@@ -76,7 +80,7 @@ struct RootView: View {
                 VStack(spacing: 0) {
                     // No minimum, so a tall page cannot push the terminal out of the window.
                     detail.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top).clipped()
-                    if let run = model.run { TerminalPanel(run: run).id(run.id).layoutPriority(1) }
+                    if let run = model.run, !run.hidden { TerminalPanel(run: run).id(run.id).layoutPriority(1) }
                 }
             }
         }
@@ -85,9 +89,9 @@ struct RootView: View {
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .toolbar {
-            ToolbarItem(placement: .navigation) { tabs(Page.places) }.sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .navigation) { tabs(Page.places(model.advanced)) }.sharedBackgroundVisibility(.hidden)
             ToolbarSpacer(.flexible)
-            ToolbarItem(placement: .primaryAction) { tabs(Page.aside) }.sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .primaryAction) { tabs(Page.aside(model.advanced)) }.sharedBackgroundVisibility(.hidden)
         }
         .alert("That did not work", isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) {
             Button("OK") {}
@@ -124,6 +128,7 @@ struct RootView: View {
         case .slim:
             TaskPage(tool: "slim", about: "Some apps carry a second copy of themselves for older Intel Macs. This removes it from the apps you pick and moves the originals to the Trash. An app update brings it back.",
                      verb: "Choose Apps…")
+        case .optimize where !model.advanced: SimpleTuneUp()
         case .optimize:
             TaskPage(tool: "optimize", about: "Refreshes system caches and repairs common problems. Some tasks need your admin password. Mole asks for it below and skips them if you cancel.",
                      verb: "Tune Up Now", look: "Check", confirm: "Mole starts as soon as the admin question is answered. Removed cache files cannot be restored.")

@@ -133,7 +133,7 @@ public struct Candidate: Sendable, Identifiable {
     }
     public var id: String { path }
 
-    public static let file = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".config/mole/clean-list.txt")
+    public static let file = ListFile.folder.appendingPathComponent("clean-list.txt")
 
     /// Whether the list can be the one of a scan that found this much. An empty or half-written list
     /// must never pass for "nothing to look at".

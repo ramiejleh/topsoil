@@ -11,11 +11,14 @@ public struct Output: Sendable {
     public let code: Int32
 }
 
-/// Runs the installed `mo` command without a terminal. Only for reading and previews:
-/// everything that changes the Mac runs in the terminal panel, where Mole can ask first.
+/// Runs the installed `mo` command without a terminal: for reading, previews, and the simple clean and
+/// tune-up, which Mole then does without questions and without admin access.
 public enum Mole {
     public static var path: String? {
-        ["/opt/homebrew/bin/mo", "/usr/local/bin/mo", "\(NSHomeDirectory())/.local/bin/mo"]
+        #if DEBUG
+        if let p = ProcessInfo.processInfo.environment["BURROW_MO"] { return p }
+        #endif
+        return ["/opt/homebrew/bin/mo", "/usr/local/bin/mo", "\(NSHomeDirectory())/.local/bin/mo"]
             .first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
@@ -41,6 +44,22 @@ public enum Mole {
         env["LANG"] = env["LANG"] ?? "en_US.UTF-8"
         return env
     }()
+
+    /// What Mole keeps when the user has no list, asked from Mole itself.
+    static func defaultKeeps() throws -> [String] {
+        let real = URL(fileURLWithPath: path ?? "").resolvingSymlinksInPath().deletingLastPathComponent()
+        let base = ["../libexec/lib/core/base.sh", "lib/core/base.sh", "../lib/core/base.sh"].map { real.appendingPathComponent($0).standardizedFileURL.path } + ["\(NSHomeDirectory())/.config/mole/lib/core/base.sh"]
+        guard let file = base.first(where: { FileManager.default.fileExists(atPath: $0) }) else { throw MoleError("Burrow could not read what Mole keeps by default, so nothing was cleaned.") }
+        let p = Process(), out = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/bin/bash")
+        p.arguments = ["-c", "source \"$0\" > /dev/null 2>&1; printf '%s\\n' \"${DEFAULT_WHITELIST_PATTERNS[@]}\"", file]
+        p.standardOutput = out
+        p.standardError = FileHandle.nullDevice
+        try p.run()
+        let found = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).components(separatedBy: "\n").filter { !$0.isEmpty }
+        if found.count < 5 { throw MoleError("Burrow could not read what Mole keeps by default, so nothing was cleaned.") }
+        return found
+    }
 
     private static func process(_ args: [String]) throws -> Process {
         guard let path else { throw MoleError("Mole is not installed. Run: brew install mole") }

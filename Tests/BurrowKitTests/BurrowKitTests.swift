@@ -259,3 +259,56 @@ import Testing
         #expect(Date().timeIntervalSince(started) < 8)
     }
 }
+
+@Suite struct SimpleCleanTests {
+    private func keep(_ before: String?) throws -> (KeepList, ListFile) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let list = ListFile(folder.appendingPathComponent("whitelist"))
+        if let before { try list.write(before) }
+        return (KeepList(list: list, note: folder.appendingPathComponent("note.json"), defaults: { ["/Users/me/default*", "DS_STORE"] }), list)
+    }
+
+    @Test func theListComesBackAsItWas() throws {
+        for before in [nil, "", "# mine\n~/Keep\n", "/no/newline"] as [String?] {
+            let (k, list) = try keep(before)
+            try k.lend(["/Users/me/Library/Old App"])
+            let lent = try list.entries()
+            #expect(lent.contains("/Users/me/Library/Old App") && lent.contains(KeepList.always[0]))
+            #expect(lent.contains("DS_STORE") == (before == nil))
+            // Twice, as after a crash: the second must not take the lent list for the user's own.
+            try k.lend(["/Users/me/Other"])
+            try k.giveBack()
+            #expect(list.exists == (before != nil))
+            if let before { #expect(try String(contentsOf: list.url, encoding: .utf8) == before) }
+            try k.giveBack()
+        }
+    }
+    @Test func someoneElsesChangeStays() throws {
+        let (k, list) = try keep("~/Keep\n")
+        try k.lend(["/a/b"])
+        try list.add("/Users/me/New")
+        try k.giveBack()
+        #expect(try list.entries().contains("/Users/me/New"))
+    }
+    @Test func keepsTheFolderWhenThePathCannotBeListed() throws {
+        #expect(try KeepList.accepted("/Users/me/Old [1]/data") == "/Users/me")
+        #expect(try KeepList.accepted("/Users/me/Old App") == "/Users/me/Old App")
+        #expect(throws: MoleError.self) { try KeepList.accepted("/etc/thing") }
+    }
+    @Test func onlyPlainJunkCounts() {
+        let home = NSHomeDirectory()
+        let j = Junk(Candidate.read("""
+        === Browsers ===
+        \(home)/Library/Caches/Firefox  # 2MB
+        === App leftovers ===
+        \(home)/Library/Application Support/OldApp  # 9MB
+        === User essentials ===
+        \(home)/.Trash/holiday.mov  # 5MB
+        """))
+        #expect(j.bytes == 2_000_000 && j.trash == 5_000_000 && j.groups.map(\.name) == ["Web browsers"])
+        #expect(j.kept == ["\(home)/Library/Application Support/OldApp"])
+    }
+    @Test func readsWhatWasRemoved() { #expect(Junk.removed("Removed: 3.46GB · 125 items") == 3_460_000_000 && Junk.removed("System was already clean") == nil) }
+    @Test func moleTellsItsDefaults() throws { #expect(try Mole.defaultKeeps().contains { $0.hasSuffix("/.ollama/models/*") }) }
+}

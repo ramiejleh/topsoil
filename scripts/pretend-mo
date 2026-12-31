@@ -34,5 +34,30 @@ LIST
     [[ "$key" == $'\e' ]] && { echo; echo cancelled; exit 2; }
     [[ "$2" == Secret ]] && { printf '\nEnter your credentials:\nPassword:'; read -r -s _; }
     printf '\nUninstalling...\n'; sleep 1; echo "Uninstall complete" ;;
+  # The real list and the real steps, but nothing is deleted.
+  "installer") exec "$REAL" installer --dry-run ;;
+  # Mole's own lists, filled with things that do not exist.
+  "slim" | "purge")
+    set +e; export MOLE_SKIP_MAIN=1; L=/opt/homebrew/opt/mole/libexec/lib
+    source "$L/core/common.sh"; set +eu
+    echo "scan $1" >> "$C/scans.txt"; sleep 1
+    if [[ "$1" == slim ]]; then
+      source "$L/ui/menu_paginated.sh"
+      rows=(); sizes=""; for i in $(seq 1 12); do rows+=("$(printf 'App %-14s %9s' "$i" "$((60 - i))MB")"); sizes+="$((60000 - i * 1000)),"; done
+      MOLE_MENU_META_SIZEKB="${sizes%,}" MOLE_MENU_SORT_MODE=size paginated_multi_select "Select apps to slim" "${rows[@]}" || exit 0
+      R="$MOLE_SELECTION_RESULT"; W=Slim; N=apps
+    else
+      source "$L/clean/project.sh"; set +eu
+      cats=(); PURGE_CATEGORY_PROJECT_PATHS_ARRAY=(); PURGE_CATEGORY_PROJECT_IDS_ARRAY=(); PURGE_CATEGORY_FULL_PATHS_ARRAY=(); PURGE_CATEGORY_SIZE_UNKNOWN_FLAGS_ARRAY=(); s=""; r=""; a=""
+      for i in $(seq 1 63); do cats+=(node_modules); PURGE_CATEGORY_PROJECT_PATHS_ARRAY+=("~/code/project $i"); PURGE_CATEGORY_PROJECT_IDS_ARRAY+=("$i"); PURGE_CATEGORY_FULL_PATHS_ARRAY+=("~/code/project $i/node_modules"); PURGE_CATEGORY_SIZE_UNKNOWN_FLAGS_ARRAY+=(false)
+        s+="$((90000 - i * 1000)),"; a+="4mo,"; [[ $i -gt 55 ]] && r+="true," || r+="false,"; done
+      export PURGE_CATEGORY_SIZES="${s%,}" PURGE_RECENT_CATEGORIES="${r%,}" PURGE_AGE_LABELS="${a%,}"
+      select_purge_categories "${cats[@]}" || exit 0
+      R="$PURGE_SELECTION_RESULT"; W=Remove; N=artifacts
+    fi
+    echo "$1 $R" >> "$C/chosen.txt"; n=$(tr ',' '\n' <<< "$R" | wc -l | tr -d ' ')
+    printf '\n➤ %s %s %s, 123MB  Enter confirm, ESC cancel: ' "$W" "$n" "$N"; while read -r -s -n1 -t 1 _; do :; done
+    IFS= read -r -s -n1 key; [[ -z "$key" ]] || { echo; echo cancelled; exit 0; }
+    echo; sleep 1; echo "Estimated space freed: 123MB | Items: $n" ;;
   *) exec "$REAL" "$@" ;;
 esac

@@ -93,7 +93,7 @@ struct HistoryPage: View {
     var body: some View {
         PageLayout(about: "The latest 200 records of what Mole did on this Mac. Older ones stay in its log files.") {
             TextField("Find a file", text: $search, prompt: Text("Find a file")).textFieldStyle(.plain).padding(.horizontal, 14).frame(width: 240, height: 32).background(Color.raised, in: Capsule())
-            Button("Show Log Files") { NSWorkspace.shared.open(URL(fileURLWithPath: NSHomeDirectory() + "/Library/Logs/mole")) }
+            if model.advanced { Button("Show Log Files") { NSWorkspace.shared.open(URL(fileURLWithPath: NSHomeDirectory() + "/Library/Logs/mole")) } }
         } options: {} content: {
             if let h = history {
                 if h.sessions.isEmpty, h.deletions.isEmpty {
@@ -109,7 +109,7 @@ struct HistoryPage: View {
     /// Mole's command, by the name its page has here.
     private static func name(_ command: String?) -> String {
         let c = (command ?? "").replacingOccurrences(of: "-dry-run", with: "")
-        return ["clean": "Caches", "purge": "Project files", "installer": "Installers", "slim": "Intel code", "uninstall": "Apps", "optimize": "Tune-up", "touchid": "Touch ID"][c] ?? (c.isEmpty ? "Unknown" : c.capitalized)
+        return ["clean": "Junk", "purge": "Project files", "installer": "Installers", "slim": "Intel code", "uninstall": "Apps", "optimize": "Tune-up", "touchid": "Touch ID"][c] ?? (c.isEmpty ? "Unknown" : c.capitalized)
     }
 
     private func list(_ h: History) -> some View {

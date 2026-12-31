@@ -3,22 +3,23 @@ import BurrowKit
 
 struct ProtectedPage: View {
     @Environment(AppModel.self) private var model
-    @State private var hasList = ListFile.clean.exists
 
     var body: some View {
-        PageLayout(about: hasList
-            ? "What Mole must leave alone. Mole's built-in safety rules always apply on top of these lists."
-            : "Mole is using its default protections. To add your own, save the defaults first: choose Edit Clean List, then press Return in the panel below.") {
-            Button("Edit Clean List…") { model.open("Protected from Clean", ["clean", "--whitelist"]) }.modifier(PreviewButtons.Prominent(on: !hasList))
-            Button("Edit Tune-up List…") { model.open("Skipped by Tune-up", ["optimize", "--whitelist"]) }
+        PageLayout(about: model.advanced ? "What Mole must leave alone. Mole's built-in safety rules always apply on top of these lists." : "Files and folders you add here are never cleaned.") {
+            if model.advanced {
+                Button("Edit Clean List…") { model.open("Protected from Clean", ["clean", "--whitelist"]) }
+                Button("Edit Tune-up List…") { model.open("Skipped by Tune-up", ["optimize", "--whitelist"]) }
+            }
         } options: {} content: {
             HStack(spacing: 0) {
-                PathListView(title: "Never cleaned", file: .clean, empty: "Mole's defaults are in use.") { model.job("clean").reset() }
-                Color.line.frame(width: 1)
-                PathListView(title: "Skipped by Tune-up", file: .optimize, canAdd: false, empty: "Every task runs.") { model.job("optimize").reset() }
+                PathListView(title: "Never cleaned", file: .clean, empty: model.advanced ? "Mole's defaults are in use." : "Nothing added. Burrow already leaves alone what it isn't sure about.") { model.job("clean").reset() }
+                if model.advanced {
+                    Color.line.frame(width: 1)
+                    PathListView(title: "Skipped by Tune-up", file: .optimize, canAdd: false, empty: "Every task runs.") { model.job("optimize").reset() }
+                }
             }
         }
-        .onChange(of: model.changes) { hasList = ListFile.clean.exists }
+        .id(model.advanced)
     }
 }
 
@@ -32,8 +33,8 @@ struct SettingsPage: View {
         PageLayout(about: model.advanced ? "Access, updates and Mole itself." : "What Burrow may see, and how much it shows you.") {} options: {} content: {
         Form {
             Section("Advanced") {
-                Toggle("Show every tool", isOn: Binding(get: { model.advanced }, set: { model.advanced = $0 }))
-                Text("Adds project files, installers and Intel code, every single file in a scan, protected lists, history, and Mole's own terminal.").foregroundStyle(Color.inkSoft)
+                Toggle("Show advanced options", isOn: Binding(get: { model.advanced }, set: { model.advanced = $0 }))
+                Text("Adds Mole's own terminal and texts, every single file in a scan, and options that take more but need you to know what they do.").foregroundStyle(Color.inkSoft)
             }
             if model.advanced { Section("Touch ID for admin access") {
                 LabeledContent(touchID) {

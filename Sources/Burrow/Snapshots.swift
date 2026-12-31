@@ -23,8 +23,8 @@ import BurrowKit
         }
         let only = env["BURROW_PAGES"]?.components(separatedBy: ",")
         let pages = Page.allCases.filter { only?.contains($0.rawValue) ?? true }
-        let tools: [Page: String] = [.clean: "clean", .installers: "installer", .slim: "slim", .optimize: "optimize", .purge: "purge"]
-        if env["BURROW_LOOK"] != nil { model.lookForSpace() } else { for tool in pages.compactMap({ tools[$0] }) { model.job(tool).start([tool, "--dry-run"]) } }
+        let tools: [Page: String] = [.clean: "clean", .optimize: "optimize"], lists: [Page: String] = [.installers: "installer", .slim: "slim", .purge: "purge"]
+        if env["BURROW_LOOK"] != nil { model.lookForSpace() } else { for tool in pages.compactMap({ tools[$0] }) { model.job(tool).start([tool, "--dry-run"]) }; pages.compactMap { lists[$0] }.forEach(model.find) }
         if pages.contains(.uninstall), let app = env["BURROW_APP"] { model.job("uninstall").start(["uninstall", "--dry-run", app]) }
         // BURROW_DURING=1 also draws the first page while its scan is still running.
         if env["BURROW_DURING"] != nil, let first = pages.first {
@@ -42,6 +42,7 @@ import BurrowKit
             for _ in 0..<120 {
                 try? await Task.sleep(for: .milliseconds(500))
                 if let tool, model.job(tool).working { continue }
+                if let list = lists[page], model.chooser(list).working { continue }
                 if page == .uninstall, model.apps.isEmpty || model.job("uninstall").working { continue }
                 if page == .disk || page == .home, model.disk.isEmpty || model.looking { continue }
                 break
@@ -90,9 +91,9 @@ import BurrowKit
         model.page = .home
         await wait { model.disk[""] != nil && model.status != nil }
         await shot("1 start")
-        model.findJunk()
+        model.lookForSpace()
         await shot("2 looking", 1.6)
-        await wait { !model.job("clean").working }
+        await wait(40) { !model.looking }
         await shot("3 found")
         let before = ListFile.clean.exists
         model.cleanJunk(emptyTrash: false)
@@ -101,6 +102,27 @@ import BurrowKit
         print("clean:", model.chore.map { "\($0.state)" } ?? "none", "own list before:", before, "after:", ListFile.clean.exists)
         await shot("5 clean")
         model.chore = nil
+        // Every list: chosen in Burrow, done by the Mole that made it.
+        for (page, tool, wanted) in [(Page.slim, "slim", Set([1, 4, 11])), (.purge, "purge", Set([0, 30, 62])), (.installers, "installer", Set([0]))] {
+            let list = model.chooser(tool)
+            model.page = page
+            await wait(20) { !list.working }
+            if case .ready = list.state {} else { print(tool, "not ready:", list.state); continue }
+            print(tool, "found", list.picks.count, "ticked", list.chosen.count, list.picks.first.map { "\($0.name) / \($0.detail) / \($0.bytes ?? -1)" } ?? "")
+            list.chosen = wanted
+            await shot("5 \(tool)")
+            let from = ContinuousClock.now
+            model.take(tool, "Working", after: "After.")
+            await wait(40) { model.chore?.working == false }
+            print(tool, "->", model.chore.map { "\($0.state)" } ?? "none", from.duration(to: .now))
+            model.chore = nil
+        }
+        model.page = .clean
+        model.findJunk()
+        await wait { !model.job("clean").working }
+        await shot("5 junk page")
+        model.page = .protected
+        await shot("5 protected")
         model.page = .optimize
         await shot("6 tune-up")
         model.tuneUp()

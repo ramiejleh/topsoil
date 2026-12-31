@@ -37,6 +37,13 @@ public struct ListFile: Sendable {
         try write(text + entry + "\n")
     }
 
+    /// Adds to what Mole must never clean. The first time, Mole's defaults go in too, because a list replaces them.
+    public static func protect(_ path: String) throws {
+        if let why = refusal(path, pattern: true) { throw MoleError(why) }
+        if !clean.exists { try clean.write(Mole.defaultKeeps().joined(separator: "\n") + "\n") }
+        try clean.add(path)
+    }
+
     /// Mole skips entries it does not accept, so one of those would look protected and still be deleted.
     /// These are the rules of Mole's `load_mole_whitelist`.
     static func refusal(_ entry: String, pattern: Bool) -> String? {

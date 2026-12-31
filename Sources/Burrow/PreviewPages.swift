@@ -181,7 +181,7 @@ private struct PreviewRow: View {
     }
 }
 
-/// Installers, Intel code and Optimize: a preview and one command.
+/// The advanced tune-up: a preview and one command.
 struct TaskPage: View {
     @Environment(AppModel.self) private var model
     let tool, about, verb: String
@@ -248,15 +248,13 @@ struct CandidateList: View {
     let job: PreviewJob
     @State private var search = ""
     @State private var kept = Set((try? ListFile.clean.entries()) ?? [])
-    /// Asked once: it is a question to the disk, and there are a thousand rows.
-    @State private var hasList = ListFile.clean.exists
 
     var body: some View {
         let shown = search.isEmpty ? job.candidates : job.candidates.filter { $0.path.localizedCaseInsensitiveContains(search) }
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 14) {
                 TextField("Find a file", text: $search, prompt: Text("Find a file")).textFieldStyle(.plain).padding(.horizontal, 14).frame(width: 260, height: 32).background(Color.raised, in: Capsule())
-                Text(!hasList ? "To protect files here, first save Mole's defaults under Settings, Protected." : job.stale ? "Protected. Scan again before you clean." : "\(shown.count) files").foregroundStyle(Color.inkSoft)
+                Text(job.stale ? "Protected. Scan again before you clean." : "\(shown.count) files").foregroundStyle(Color.inkSoft)
             }
             ScrollView {
                 LazyVStack(spacing: 0) {
@@ -267,7 +265,7 @@ struct CandidateList: View {
                             Spacer()
                             Text(Size.text(c.size)).monospacedDigit().foregroundStyle(Color.inkSoft)
                             if kept.contains(c.path) { Text("Protected").foregroundStyle(Color.inkSoft) } else {
-                                Button("Protect") { model.attempt { try ListFile.clean.add(c.path); kept.insert(c.path); job.stale = true } }.disabled(!hasList)
+                                Button("Protect") { model.attempt { try ListFile.protect(c.path); kept.insert(c.path); job.stale = true } }
                             }
                         }
                         .frame(height: 38)
@@ -277,29 +275,6 @@ struct CandidateList: View {
             }
         }
         .padding(.horizontal, 28)
-    }
-}
-
-struct PurgePage: View {
-    @Environment(AppModel.self) private var model
-    @AppStorage("includeEmpty") private var includeEmpty = false
-    @State private var folders: [String] = []
-
-    var body: some View {
-        let job = model.job("purge")
-        PageLayout(about: "Deletes build output and downloaded parts (node_modules, build, target, Pods, venv) from old projects, never your own code. This is permanent, but they can be built or downloaded again.") {
-            PreviewButtons(title: "Project files", job: job, args: ["purge"] + (includeEmpty ? ["--include-empty"] : []), verb: "Choose Projects…")
-        } options: {
-            Toggle("Include empty folders", isOn: $includeEmpty).toggleStyle(.checkbox)
-        } content: {
-            HStack(spacing: 0) {
-                PreviewResults(job: job)
-                Color.line.frame(width: 1)
-                PathListView(title: "Folders to scan", file: .purge, creating: true,
-                             empty: "Mole scans its usual places, such as ~/Projects and ~/Developer. Once you add a folder, it scans only the folders listed here.") { job.reset() }
-                    .frame(width: 300)
-            }
-        }
     }
 }
 
@@ -313,15 +288,18 @@ struct PathListView: View {
     let empty: String
     var changed: () -> Void = {}
     @State private var entries: [String] = []
+    /// Mole's own entries, which only advanced users see.
+    @State private var builtIn: Set<String> = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(title).font(.wide(15, .semibold))
                 Spacer()
-                if canAdd { Button("Add…") { pick() }.disabled(!creating && !file.exists) }
+                if canAdd { Button("Add…") { pick() }}
             }
             .padding(.leading, 28).padding(.trailing, 20).padding(.vertical, 12)
+            let entries = entries.filter { !builtIn.contains($0) }
             if entries.isEmpty {
                 Text(empty).foregroundStyle(Color.inkSoft).padding(.leading, 28).padding(.trailing, 20)
                 Spacer()
@@ -338,6 +316,7 @@ struct PathListView: View {
             }
         }
         .onAppear(perform: read)
+        .task { if file.url == ListFile.clean.url, !model.advanced { builtIn = await Task.detached { Set((try? Mole.defaultKeeps()) ?? []) }.value } }
         .onChange(of: model.changes) { read() }
     }
 
@@ -350,7 +329,7 @@ struct PathListView: View {
         p.showsHiddenFiles = !creating
         p.prompt = "Add"
         guard p.runModal() == .OK else { return }
-        model.attempt { for u in p.urls { try file.add(u.path, creating: creating) }; changed() }
+        model.attempt { for u in p.urls { if creating { try file.add(u.path, creating: true) } else { try ListFile.protect(u.path) } }; changed() }
         read()
     }
 }

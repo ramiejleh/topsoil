@@ -85,7 +85,7 @@ import BurrowKit
 
 /// A clean, tune-up or uninstall without the terminal.
 @MainActor @Observable final class Chore {
-    enum Kind { case clean, tuneUp, uninstall }
+    enum Kind: Equatable { case clean, tuneUp, uninstall, pick(String) }
     enum State { case working, done(String, String), failed(String) }
     let kind: Kind
     let title: String
@@ -103,7 +103,7 @@ import BurrowKit
 
 @MainActor @Observable final class AppModel {
     var page = Page.home
-    /// Shows every tool, every file and Mole's own terminal. Off, Burrow is one button and plain words.
+    /// Every tool is always there. This adds Mole's terminal and raw text, single files, and options that need some knowledge.
     var advanced = UserDefaults.standard.bool(forKey: "advanced") { didSet { UserDefaults.standard.set(advanced, forKey: "advanced") } }
     var chore: Chore?
     /// The scan was too old to clean by, so there is a new one first.
@@ -114,6 +114,7 @@ import BurrowKit
     var diskOnly: Owner?
     /// Looking with every tool at once, from Home.
     private(set) var looking = false
+    private var lookTask: Task<Void, Never>?
     var problem: String?
     var run: TerminalRun?
     var version = ""
@@ -126,6 +127,9 @@ import BurrowKit
     var disk: [String: DiskReport] = [:]
     var readingApps = false
     private var jobs: [String: PreviewJob] = [:]
+    /// The tools where the user chooses from a list.
+    private let choosers = ["purge": Chooser("purge"), "installer": Chooser("installer"), "slim": Chooser("slim")]
+    func chooser(_ tool: String) -> Chooser { choosers[tool]! }
     private let tools: Set = ["clean", "optimize", "uninstall", "purge", "installer", "slim"]
 
     func job(_ name: String) -> PreviewJob {
@@ -150,33 +154,74 @@ import BurrowKit
     var digging: Bool { looking || chore?.working == true || !advanced && job("clean").working }
     /// The clean scan takes nearly all of the time.
     var lookProgress: Double {
-        if !advanced, !looking { return digging ? chore?.progress ?? job("clean").progress ?? 0.3 : 0 }
+        if !looking { return digging ? chore?.progress ?? job("clean").progress ?? 0.3 : 0 }
         guard looking else { return 0 }
-        let clean = job("clean"), quick = Self.finders.dropFirst().filter { job($0.tool).found != nil }.count
+        let clean = job("clean"), quick = Self.finders.dropFirst().filter { if case .done = look($0.tool) { true } else { false } }.count
         return (clean.working ? clean.progress ?? 0 : 1) * 0.94 + Double(quick) * 0.02
     }
 
-    struct Finder { let tool: String; let page: Page; var title: String { page == .clean ? "Caches and leftovers" : page.rawValue } }
+    struct Finder { let tool: String; let page: Page; var title: String { page == .clean ? "Temporary files" : page.rawValue } }
     static let finders = [Finder(tool: "clean", page: .clean), Finder(tool: "purge", page: .purge), Finder(tool: "installer", page: .installers), Finder(tool: "slim", page: .slim)]
 
     /// Previews only. The slow one runs beside the three quick ones.
     func lookForSpace() {
-        guard !looking else { return }
+        guard !looking, !busy else { return }
         looking = true
         // Old results go first, so progress starts from nothing.
-        for f in Self.finders { job(f.tool).reset() }
-        Task {
-            async let clean: Void = look("clean")
-            await look("purge", UserDefaults.standard.bool(forKey: "includeEmpty") ? ["--include-empty"] : [])
-            await look("installer")
-            await look("slim")
-            await clean
-            looking = false
+        chore = nil
+        job("clean").start(["clean", "--dry-run"])
+        choosers.values.forEach { $0.reset() }
+        lookTask = Task {
+            for tool in ["purge", "installer", "slim"] where !Task.isCancelled {
+                find(tool)
+                await chooser(tool).finished()
+            }
+            await job("clean").finished()
+            if !Task.isCancelled { looking = false }
         }
     }
-    private func look(_ tool: String, _ more: [String] = []) async {
-        job(tool).start([tool, "--dry-run"] + more)
-        await job(tool).finished()
+    func stopLooking() {
+        lookTask?.cancel()
+        job("clean").reset()
+        choosers.values.forEach { $0.reset() }
+        looking = false
+    }
+    func find(_ tool: String) { chooser(tool).scan(tool == "purge" && advanced && UserDefaults.standard.bool(forKey: "includeEmpty") ? ["--include-empty"] : []) }
+
+    enum Look: Equatable { case idle, working(Int64), done(Int64), failed }
+    /// How far a tool is, and what it found.
+    func look(_ tool: String) -> Look {
+        if let c = choosers[tool] {
+            switch c.state {
+            case .idle: return .idle
+            case .scanning: return .working(0)
+            case .ready: return .done(c.bytes)
+            case .empty: return .done(0)
+            case .failed: return .failed
+            }
+        }
+        let j = job(tool)
+        switch j.state {
+        case .idle: return .idle
+        case .working: return .working(j.soFar)
+        case .failed: return .failed
+        case .done(let p): return .done(advanced ? p.space : j.junk.bytes)
+        }
+    }
+
+    /// Hands the choice to the Mole that made the list, so there is no second scan.
+    func take(_ tool: String, _ title: String, after: String) {
+        guard !busy else { return }
+        let c = Chore(.pick(tool), title), list = chooser(tool), wanted = list.chosen
+        chore = c
+        c.task = Task {
+            do {
+                let (text, code) = try await list.take(wanted)
+                c.log = text
+                c.state = code == 0 ? .done(ChooserScreen.freed(text).map { "\(Size.text($0)) freed" } ?? "Done", after) : .failed("Some of it could not be done. The rest is.")
+            } catch { c.state = .failed(error is CancellationError ? "Stopped. What was already done stays done." : error.localizedDescription) }
+            ended([tool])
+        }
     }
 
     func measureMac() async {
@@ -220,6 +265,8 @@ import BurrowKit
         if tools.contains(args.first ?? ""), !args.contains("--dry-run") {
             disk = [:]
             jobs.values.filter { !$0.working }.forEach { $0.reset() }
+            // Lists that this run can have changed.
+            for tool in ["uninstall": ["slim"], "clean": [], "optimize": []][args[0]] ?? [args[0]] { choosers[tool]?.reset() }
         }
         Task { await self.start() }
     }
@@ -313,6 +360,8 @@ import BurrowKit
             }
         }
     }
+
+    func quit() { choosers.values.forEach { $0.reset() } }
 
     func attempt(_ work: () throws -> Void) {
         do { try work() } catch { problem = error.localizedDescription }

@@ -25,7 +25,7 @@ struct BurrowApp: App {
             CommandGroup(replacing: .newItem) {}
             CommandGroup(replacing: .appSettings) { Button("Settings…") { model.page = .settings }.keyboardShortcut(",") }
             CommandMenu("Go") {
-                ForEach(Array(Page.places(model.advanced).enumerated()), id: \.offset) { i, place in
+                ForEach(Array(Page.places.enumerated()), id: \.offset) { i, place in
                     Button(place.0) { model.page = place.1[0] }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)")))
                 }
             }
@@ -36,6 +36,7 @@ struct BurrowApp: App {
 final class Delegate: NSObject, NSApplicationDelegate {
     @MainActor weak var model: AppModel?
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
+    @MainActor func applicationWillTerminate(_ note: Notification) { model?.quit() }
     @MainActor func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
         guard let model, model.busy else { return .terminateNow }
         let run = model.run?.running == true ? model.run : nil
@@ -54,7 +55,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
 /// Every page. Pages of one place are shown side by side as its title.
 enum Page: String, CaseIterable, Identifiable {
     case home = "Home"
-    case clean = "Caches", purge = "Project files", installers = "Installers", slim = "Intel code"
+    case clean = "Junk", purge = "Project files", installers = "Installers", slim = "Intel code"
     case uninstall = "Apps"
     case disk = "Disk"
     case health = "Health", optimize = "Tune-up"
@@ -62,11 +63,9 @@ enum Page: String, CaseIterable, Identifiable {
     case settings = "Settings", protected = "Protected"
     var id: String { rawValue }
 
-    static func places(_ advanced: Bool) -> [(String, [Page])] {
-        [("Home", [.home])] + (advanced ? [("Clean", [.clean, .purge, .installers, .slim])] : []) + [("Apps", [.uninstall]), ("Disk", [.disk]), ("Health", [.health, .optimize])]
-    }
-    static func aside(_ advanced: Bool) -> [(String, [Page])] { advanced ? [("History", [.history]), ("Settings", [.settings, .protected])] : [("Settings", [.settings])] }
-    func neighbours(_ advanced: Bool) -> [Page] { (Self.places(advanced) + Self.aside(advanced)).first { $0.1.contains(self) }?.1 ?? [self] }
+    static let places: [(String, [Page])] = [("Home", [.home]), ("Clean", [.clean, .purge, .installers, .slim]), ("Apps", [.uninstall]), ("Disk", [.disk]), ("Health", [.health, .optimize])]
+    static let aside: [(String, [Page])] = [("History", [.history]), ("Settings", [.settings, .protected])]
+    var neighbours: [Page] { (Self.places + Self.aside).first { $0.1.contains(self) }?.1 ?? [self] }
 }
 
 struct RootView: View {
@@ -89,9 +88,9 @@ struct RootView: View {
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .toolbar {
-            ToolbarItem(placement: .navigation) { tabs(Page.places(model.advanced)) }.sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .navigation) { tabs(Page.places) }.sharedBackgroundVisibility(.hidden)
             ToolbarSpacer(.flexible)
-            ToolbarItem(placement: .primaryAction) { tabs(Page.aside(model.advanced)) }.sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .primaryAction) { tabs(Page.aside) }.sharedBackgroundVisibility(.hidden)
         }
         .alert("That did not work", isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) {
             Button("OK") {}
@@ -119,15 +118,12 @@ struct RootView: View {
         case .health: HealthPage()
         case .disk: DiskPage()
         case .history: HistoryPage()
+        case .clean where !model.advanced: SimpleJunk()
         case .clean: CleanPage()
         case .uninstall: UninstallPage()
-        case .purge: PurgePage()
-        case .installers:
-            TaskPage(tool: "installer", about: "Finds downloaded installers you no longer need. You pick which ones go. They are deleted for good, not moved to the Trash.",
-                     verb: "Choose Installers…")
-        case .slim:
-            TaskPage(tool: "slim", about: "Some apps carry a second copy of themselves for older Intel Macs. This removes it from the apps you pick and moves the originals to the Trash. An app update brings it back.",
-                     verb: "Choose Apps…")
+        case .purge: PickPage(tool: .purge).id("purge")
+        case .installers: PickPage(tool: .installer).id("installer")
+        case .slim: PickPage(tool: .slim).id("slim")
         case .optimize where !model.advanced: SimpleTuneUp()
         case .optimize:
             TaskPage(tool: "optimize", about: "Refreshes system caches and repairs common problems. Some tasks need your admin password. Mole asks for it below and skips them if you cancel.",

@@ -1,8 +1,9 @@
 import SwiftUI
 import BurrowKit
 
-/// Home without the tools: find junk, see in plain words what it is, take it away.
+/// Find junk, see in plain words what it is, take it away. On Home it looks with every tool, and points to what the others found.
 struct JunkCard: View {
+    var home = false
     @Environment(AppModel.self) private var model
     @State private var trash = false
     @State private var asking = false
@@ -14,14 +15,18 @@ struct JunkCard: View {
                 switch job.state {
                 case .idle:
                     words("Is there junk on your Mac?", "Apps leave temporary files behind. Burrow finds them and shows you what they are before anything goes.")
-                    Button("Find Junk") { model.findJunk() }.buttonStyle(BigPill()).disabled(model.busy)
+                    Button("Find Junk") { look() }.buttonStyle(BigPill()).disabled(model.busy)
                 case .working:
                     words(job.soFar > 0 ? "\(Size.text(job.soFar)) so far" : "Looking around", model.again ? "That was a while ago, so Burrow looks again first." : "This takes a minute or two. Nothing is deleted.")
                     DigBar(value: job.progress, dark: true).padding(.vertical, 6)
-                    Button("Stop") { job.reset() }.buttonStyle(Pill(dark: true))
+                    Button("Stop") { if home { model.stopLooking() } else { job.reset() } }.buttonStyle(Pill(dark: true))
                 case .failed(let why):
                     words("That did not work", "Burrow could not finish looking. Nothing was deleted.")
-                    HStack { Button("Try Again") { model.findJunk() }.buttonStyle(BigPill()); Details(text: why) }
+                    HStack { Button("Try Again") { look() }.buttonStyle(BigPill()); Details(text: why) }
+                    if home { others }
+                case .done where job.stale:
+                    words("Something was protected", "Look again to see what can go now.")
+                    Button("Look Again") { look() }.buttonStyle(BigPill())
                 case .done: found(job.junk)
                 }
             }
@@ -33,11 +38,12 @@ struct JunkCard: View {
         let sum = j.bytes + (trash ? j.trash : 0)
         if j.bytes + j.trash == 0 {
             words("Nice and clean", "There is no junk worth taking away right now.")
-            Button("Look Again") { model.findJunk() }.buttonStyle(Pill(dark: true))
+            if home { others }
+            Button("Look Again") { look() }.buttonStyle(Pill(dark: true)).disabled(model.looking)
         } else {
             words("\(Size.text(j.bytes)) of junk", "Your apps make these files again if they need them.")
             VStack(spacing: 9) {
-                ForEach(j.groups) { g in line(g.name, g.bytes) }
+                if !home { ForEach(j.groups) { g in line(g.name, g.bytes) } }
                 if j.trash > 0 {
                     Toggle(isOn: $trash) { line("Empty the Trash too", j.trash) }.toggleStyle(Tick())
                 }
@@ -48,7 +54,37 @@ struct JunkCard: View {
                     Button("Clean and Empty Trash", role: .destructive) { model.cleanJunk(emptyTrash: true) }
                     Button("Cancel", role: .cancel) {}
                 } message: { Text("What is in the Trash cannot be put back after this.") }
-            if !j.kept.isEmpty { Text("Burrow leaves \(j.kept.count == 1 ? "1 other thing" : "\(j.kept.count) other things") alone, because they might matter to you.").font(.system(size: 12)).foregroundStyle(Color.hollowSoft).fixedSize(horizontal: false, vertical: true) }
+            if home { others }
+            if !home, !j.kept.isEmpty { Text("Burrow leaves \(j.kept.count == 1 ? "1 other thing" : "\(j.kept.count) other things") alone, because they might matter to you.").font(.system(size: 12)).foregroundStyle(Color.hollowSoft).fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+
+    private func look() { if home { model.lookForSpace() } else { model.findJunk() } }
+
+    /// What the other tools found. Each opens its own page, where the user picks.
+    @ViewBuilder private var others: some View {
+        let more = AppModel.finders.dropFirst().filter { switch model.look($0.tool) { case .working, .failed: true; case .done(let n): n > 0 || !model.chooser($0.tool).picks.isEmpty; case .idle: model.looking } }
+        if !more.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("You may not need these either").font(.system(size: 12)).foregroundStyle(Color.hollowSoft).padding(.horizontal, 10).padding(.bottom, 2)
+                ForEach(more, id: \.tool) { f in
+                    Button { model.page = f.page } label: {
+                        HStack(spacing: 8) {
+                            Text(f.title).fontWeight(.medium)
+                            Spacer()
+                            switch model.look(f.tool) {
+                            case .done(let n): Text(n > 0 ? Size.text(n) : "Have a look").monospacedDigit().foregroundStyle(Color.hollowSoft)
+                            case .failed: Text("Did not work").foregroundStyle(Color.hollowSoft)
+                            default: ProgressView().controlSize(.small).environment(\.colorScheme, .dark)
+                            }
+                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.hollowSoft)
+                        }
+                        .font(.system(size: 13)).padding(.horizontal, 10).frame(height: 30)
+                    }
+                    .buttonStyle(HollowRow())
+                }
+            }
+            .padding(.horizontal, -10)
         }
     }
 
@@ -197,4 +233,166 @@ struct RemoveButton: View {
             asking = true
         }
     }
+}
+
+/// Junk on a page of its own, with what it is made of.
+struct SimpleJunk: View {
+    var body: some View {
+        PageLayout(about: "Temporary files that apps leave behind. They make them again when they need them.") {} options: {} content: {
+            ScrollView {
+                VStack(spacing: -14) {
+                    JunkMole().zIndex(1)
+                    JunkCard().frame(width: 420).background(Color.hollow, in: RoundedRectangle(cornerRadius: 34))
+                }
+                .padding(.vertical, 20).frame(maxWidth: .infinity)
+            }
+        }
+    }
+    private struct JunkMole: View {
+        @Environment(AppModel.self) private var model
+        var body: some View { MoleFigure(mood: model.digging ? .digging : model.chore?.happy == true ? .happy : .calm, width: 160) }
+    }
+}
+
+/// Project files, installers and Intel code: look, tick what may go, done.
+struct PickPage: View {
+    enum Tool: String { case purge, installer, slim }
+    @Environment(AppModel.self) private var model
+    @AppStorage("includeEmpty") private var includeEmpty = false
+    let tool: Tool
+    @State private var asking = false
+
+    var body: some View {
+        let list = model.chooser(tool.rawValue), here = model.chore?.kind == .pick(tool.rawValue) ? model.chore : nil
+        PageLayout(about: about) {
+            if here == nil {
+                switch list.state {
+                case .scanning: Button("Stop") { list.reset() }
+                case .ready:
+                    Button("Look Again") { model.find(tool.rawValue) }.disabled(model.busy)
+                    Button(verb + sum(list)) { ask(list) }.buttonStyle(Pill(main: true)).monospacedDigit().disabled(list.chosen.isEmpty || model.busy)
+                        .confirmationDialog("\(verb) \(count(list.chosen.count))?", isPresented: $asking) {
+                            Button(verb, role: tool == .slim ? nil : .destructive) { model.take(tool.rawValue, working, after: after) }
+                            Button("Cancel", role: .cancel) {}
+                        } message: { Text(warning) }
+                default: EmptyView()
+                }
+            }
+        } options: {
+            if model.advanced {
+                if tool == .purge { Toggle("Include empty folders", isOn: $includeEmpty).toggleStyle(.checkbox).onChange(of: includeEmpty) { list.reset() } }
+                Button("Use the Terminal") { model.open(model.page.rawValue, [tool.rawValue] + (tool == .purge && includeEmpty ? ["--include-empty"] : [])) }.disabled(model.busy).help("Opens Mole's own list below. It scans by itself first.")
+            }
+        } content: {
+            HStack(spacing: 0) {
+                Group {
+                    if let here { ChoreView(chore: here) } else {
+                        switch list.state {
+                        case .idle: start("Nothing is removed until you say so.", find)
+                        case .scanning: Digging(title: "Looking around", text: "This can take a minute.")
+                        case .empty: start(nothing, "Look Again", title: "Nice and clean")
+                        case .failed(let why):
+                            Message(title: "That did not work", text: "Nothing was removed.") { HStack { Button("Try Again") { model.find(tool.rawValue) }.buttonStyle(Pill(main: true)); Details(text: why) } }
+                        case .ready: rows(list)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if tool == .purge {
+                    Color.line.frame(width: 1)
+                    PathListView(title: "Where to look", file: .purge, creating: true, empty: "Burrow looks in the usual places, such as Projects and Developer in your home folder. Add a folder to look there instead.") { list.reset() }.frame(width: 280)
+                }
+            }
+        }
+    }
+
+    private func start(_ text: String, _ button: String, title: String? = nil) -> some View {
+        VStack(spacing: 12) {
+            MoleFigure(mood: title == nil ? .calm : .happy, width: 180)
+            Text(title ?? question).font(.wide(22)).multilineTextAlignment(.center)
+            Text(text).foregroundStyle(Color.inkSoft).multilineTextAlignment(.center).frame(maxWidth: 420)
+            Button(button) { model.find(tool.rawValue) }.buttonStyle(Pill(main: true)).disabled(model.busy)
+        }
+        .padding(24)
+    }
+
+    private func rows(_ list: Chooser) -> some View {
+        let all = list.chosen.count == list.picks.count
+        return VStack(spacing: 0) {
+            HStack {
+                Text(count(list.picks.count, found: true)).font(.wide(16, .semibold))
+                Spacer()
+                Button(all ? "Select None" : "Select All") { list.chosen = all ? [] : Set(list.picks.map(\.id)) }
+            }
+            .padding(.horizontal, 28).padding(.vertical, 12)
+            ScrollView { LazyVStack(spacing: 2) { ForEach(list.picks) { row($0, list) } }.padding(.horizontal, 18).padding(.bottom, 20) }
+        }
+    }
+
+    private func row(_ p: Pick, _ list: Chooser) -> some View {
+        let on = list.chosen.contains(p.id)
+        return Button { list.chosen.formSymmetricDifference([p.id]) } label: {
+            HStack(spacing: 12) {
+                Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 17)).foregroundStyle(on ? Color.grass : Color.inkSoft.opacity(0.6))
+                icon(p).frame(width: 34, height: 34)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(p.name).font(.system(size: 14, weight: .medium)).lineLimit(1).truncationMode(.middle)
+                    if !p.detail.isEmpty { Text(p.detail).font(.callout).foregroundStyle(Color.inkSoft).lineLimit(1).truncationMode(.middle) }
+                }
+                Spacer()
+                Text(p.bytes.map(Size.text) ?? "Unknown size").monospacedDigit()
+            }
+            .padding(.horizontal, 10).frame(height: 48)
+        }
+        .buttonStyle(RowButton(on: on)).accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    @ViewBuilder private func icon(_ p: Pick) -> some View {
+        switch tool {
+        case .slim: Image(nsImage: Icons.of("/Applications/\(p.name).app")).resizable()
+        case .installer: Image(systemName: "shippingbox.fill").font(.system(size: 22)).foregroundStyle(Owner.apps.color)
+        case .purge: Image(systemName: "folder.fill").font(.system(size: 22)).foregroundStyle(Owner.caches.color)
+        }
+    }
+
+    private func ask(_ list: Chooser) {
+        if tool == .slim {
+            let names = Set(list.picks.filter { list.chosen.contains($0.id) }.map(\.name))
+            let open = NSWorkspace.shared.runningApplications.compactMap { $0.bundleURL?.deletingPathExtension().lastPathComponent }.filter(names.contains)
+            if !open.isEmpty { model.problem = "\(Set(open).sorted().formatted(.list(type: .and))) must be closed first."; return }
+        }
+        asking = true
+    }
+
+    private func sum(_ list: Chooser) -> String {
+        let n = list.picks.filter { list.chosen.contains($0.id) }.reduce(Int64(0)) { $0 + ($1.bytes ?? 0) }
+        return n > 0 ? " \(Size.text(n))" : ""
+    }
+    private func count(_ n: Int, found: Bool = false) -> String {
+        let (one, many) = switch tool { case .purge: ("folder", "folders"); case .installer: ("installer", "installers"); case .slim: ("app", "apps") }
+        return "\(n) \(n == 1 ? one : many)" + (found && tool == .slim ? " with Intel code" : "")
+    }
+
+    // MARK: Words
+
+    private var about: String {
+        switch tool {
+        case .purge: "Projects you once worked on keep downloaded parts and build files that can be made again. Your own work is never touched."
+        case .installer: "Downloads that you needed once to install something. After that they only take up space."
+        case .slim: "Some apps carry a second copy of their code for older Intel Macs. This Mac does not use it."
+        }
+    }
+    private var question: String { switch tool { case .purge: "Old projects taking up space?"; case .installer: "Installers you no longer need?"; case .slim: "Apps bigger than they need to be?" } }
+    private var find: String { switch tool { case .purge: "Find Project Files"; case .installer: "Find Installers"; case .slim: "Find Intel Code" } }
+    private var nothing: String { switch tool { case .purge: "There are no old project files here."; case .installer: "There are no installers left behind."; case .slim: "None of your apps carry Intel code." } }
+    private var verb: String { tool == .slim ? "Slim Down" : "Delete" }
+    private var working: String { switch tool { case .purge: "Clearing project files"; case .installer: "Deleting installers"; case .slim: "Slimming down" } }
+    private var warning: String {
+        switch tool {
+        case .purge: "They are deleted for good. Your own work stays, and the rest is downloaded or built again when you next need it."
+        case .installer: "They are deleted for good, not moved to the Trash."
+        case .slim: "The apps work as before. The old versions go to the Trash, so you can put them back. An app update can bring the Intel code back."
+        }
+    }
+    private var after: String { tool == .slim ? "The old versions are in the Trash. Empty it to really get the space back." : "Your Mac has a bit more room to breathe." }
 }

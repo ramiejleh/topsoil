@@ -174,7 +174,7 @@ struct PageLayout<Controls: View, Options: View, Content: View>: View {
     @ViewBuilder private var names: some View {
         if let title { Text(title).font(.wide(22)).lineLimit(1).truncationMode(.head).accessibilityAddTraits(.isHeader) } else {
             HStack(spacing: 18) {
-                ForEach(model.page.neighbours(model.advanced)) { p in
+                ForEach(model.page.neighbours) { p in
                     let here = p == model.page
                     Button { model.page = p } label: {
                         Hover { over in Text(p.rawValue).font(.wide(20, here ? .bold : .medium)).foregroundStyle(Color.ink.opacity(here || over ? 1 : 0.68)).lineLimit(1).fixedSize().contentShape(Rectangle()) }

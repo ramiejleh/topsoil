@@ -312,3 +312,47 @@ import Testing
     @Test func readsWhatWasRemoved() { #expect(Junk.removed("Removed: 3.46GB · 125 items") == 3_460_000_000 && Junk.removed("System was already clean") == nil) }
     @Test func moleTellsItsDefaults() throws { #expect(try Mole.defaultKeeps().contains { $0.hasSuffix("/.ollama/models/*") }) }
 }
+
+@Suite struct ChooserTests {
+    private let purge = """
+    Select Artifacts to Purge [2/3]
+    1.2GB, 1 selected
+      ● ┌ ~/code/old site       1.2GB | node_modules | 4mo
+    ➤ ○ └ ~/code/old site     unknown | dist | today
+      ○ ─ ~/code/game          80KB | build
+
+    Project: ~/code/old site · 1.2GB · 1/2 selected
+    Path: ~/code/old site/dist
+
+    ↑↓ | Space Select | Enter Confirm
+    """.components(separatedBy: "\n")
+
+    @Test func readsMolesList() throws {
+        let s = try #require(ChooserScreen(purge))
+        #expect(s.total == 3 && s.picked == 1 && s.position == 1 && s.focused == 1 && s.rows.map(\.ticked) == [true, false, false])
+        let p = s.rows.enumerated().map { Pick(id: $0, row: $1.text, ticked: $1.ticked) }
+        #expect(p.map(\.name) == ["old site", "old site", "game"] && p[0].bytes == 1_200_000_000 && p[1].bytes == nil)
+        #expect(p[0].detail == "~/code/old site, node_modules, not used for 4 months")
+    }
+    @Test func aHalfDrawnListIsNoList() {
+        #expect(ChooserScreen(Array(purge.prefix(4))) == nil)
+        #expect(ChooserScreen(["Scanning apps..."]) == nil)
+    }
+    @Test func readsAppsAndInstallers() throws {
+        let slim = try #require(ChooserScreen(["Select apps to slim  0/15 selected", "", "➤ ○ Brave Browser          10.3MB", "", "Enter Save"]))
+        #expect(slim.total == 15 && slim.picked == 0 && slim.position == nil)
+        #expect(Pick(id: 0, row: slim.rows[0].text, ticked: false).name == "Brave Browser")
+        let i = Pick(id: 0, row: "My App 2.dmg      29.9MB | Downloads", ticked: false)
+        #expect(i.name == "My App 2.dmg" && i.detail == "Downloads" && i.bytes == 29_900_000)
+    }
+    @Test func readsTheLastQuestion() {
+        #expect(ChooserScreen.asks("x\n➤ Delete 2 installers, 30MB  Enter confirm, ESC cancel: \n\n") == 2)
+        #expect(ChooserScreen.asks("➤ Remove 12 artifacts, 1GB, 1 unknown size  Enter confirm, ESC cancel:") == 12)
+        #expect(ChooserScreen.asks("➤ Slim 1 app, 5MB  Enter confirm, ESC cancel: \nSlimming Zen...") == nil)
+    }
+    @Test func readsWhatWasFreed() {
+        #expect(ChooserScreen.freed("Removed 2 installers, freed 30MB") == 30_000_000)
+        #expect(ChooserScreen.freed("Estimated space freed: 1.2GB | Items: 3 | Free: 150GB") == 1_200_000_000)
+        #expect(ChooserScreen.freed("No installers were removed") == nil)
+    }
+}

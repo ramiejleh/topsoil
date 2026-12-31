@@ -46,7 +46,7 @@ public enum Mole {
     }()
 
     /// What Mole keeps when the user has no list, asked from Mole itself.
-    static func defaultKeeps() throws -> [String] {
+    public static func defaultKeeps() throws -> [String] {
         let real = URL(fileURLWithPath: path ?? "").resolvingSymlinksInPath().deletingLastPathComponent()
         let base = ["../libexec/lib/core/base.sh", "lib/core/base.sh", "../lib/core/base.sh"].map { real.appendingPathComponent($0).standardizedFileURL.path } + ["\(NSHomeDirectory())/.config/mole/lib/core/base.sh"]
         guard let file = base.first(where: { FileManager.default.fileExists(atPath: $0) }) else { throw MoleError("Burrow could not read what Mole keeps by default, so nothing was cleaned.") }

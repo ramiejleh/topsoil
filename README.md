@@ -6,17 +6,21 @@ A Mac window for [Mole](https://github.com/tw93/Mole), the `mo` cleanup tool. Ne
     swift test             # parser and list checks, plus read-only checks against the installed Mole
 
 ## Simple and advanced
-Burrow starts simple (`SimplePages.swift`): find junk, see it in plain words, clean it. No terminal and no file lists.
+Both have every tool. Simple (`SimplePages.swift`), which Burrow starts with, uses plain words and never a terminal.
+- Project files, installers and Intel code are one page to pick from (`PickPage`), the same in both. Mole scans once and
+  then waits at its own list in a windowless terminal (`Chooser.swift`). The user's choice is ticked in that same list, so
+  there is no second scan. Burrow reads every row back, and checks the number in Mole's last question before it answers.
+  If anything differs it stops and nothing is removed. Mole itself checks that each item is unchanged since the scan.
 - The simple clean only takes what is plainly a cache, a log or temporary (`Owner.isClearlyCache`). Everything else Mole
   would delete, and the Trash unless ticked, goes on Mole's own keep list for the length of the clean (`KeepList.swift`).
   The user's list is put back afterwards, or at the next start if Burrow was stopped halfway. It does not clean system caches.
 - An uninstall runs in a terminal out of sight. Burrow answers Mole's one question after the user said yes, and shows the
   terminal only when the admin password is needed.
-- Settings, "Show every tool" turns on the advanced side, which is described below.
+- Settings, "Show advanced options" adds the terminal, Mole's own texts, single files, and options that need some knowledge.
 
 ## How it works
 - Reading and previews run `mo` in the background (`Mole.swift`) and are shown as lists (`DryRun.swift`).
-- In advanced mode, everything that changes the Mac runs in the terminal panel (`TerminalPanel.swift`), so Mole asks its
+- In advanced mode, clean, tune-up and uninstall run in the terminal panel (`TerminalPanel.swift`), so Mole asks its
   own questions and takes the admin password itself. The button stays off until those exact options
   have been previewed.
 - Burrow never deletes your files itself. It edits Mole's lists (protected paths and project folders)

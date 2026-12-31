@@ -151,7 +151,7 @@ struct HomePage: View {
             .clipShape(Ground(top: horizon))
             .allowsHitTesting(false)
             MoleFigure(mood: model.digging ? .digging : model.chore?.happy == true ? .happy : .calm, width: 156).offset(x: hole.x - 78, y: hole.y - 126)
-            Group { if model.advanced { Finds() } else { JunkCard() } }.frame(width: wide).background(Color.hollow, in: RoundedRectangle(cornerRadius: 34)).offset(x: room.minX, y: room.minY)
+            Group { if model.advanced { Finds() } else { JunkCard(home: true) } }.frame(width: wide).background(Color.hollow, in: RoundedRectangle(cornerRadius: 34)).offset(x: room.minX, y: room.minY)
         }
     }
 }
@@ -161,12 +161,12 @@ private struct Finds: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let jobs = AppModel.finders.map { ($0, model.job($0.tool)) }
-        let begun = model.looking || jobs.contains { if case .idle = $0.1.state { false } else { true } }
+        let jobs = AppModel.finders.map { ($0, model.look($0.tool)) }
+        let begun = model.looking || jobs.contains { $0.1 != .idle }
         // Only once every tool has looked can Home say there is nothing.
-        let all = jobs.allSatisfy { $0.1.found != nil }, busy = model.looking || jobs.contains { $0.1.working }
-        let sum = jobs.reduce(Int64(0)) { $0 + ($1.1.found ?? ($1.1.working ? $1.1.soFar : 0)) }
-        let place = jobs.first { $0.1.working && $0.1.step != nil }?.1.step ?? jobs.first { $0.1.working }.map { $0.0.title }
+        let all = jobs.allSatisfy { if case .done = $0.1 { true } else { false } }, busy = model.looking || jobs.contains { if case .working = $0.1 { true } else { false } }
+        let sum = jobs.reduce(Int64(0)) { sum, j in switch j.1 { case .working(let n), .done(let n): sum + n; default: sum } }
+        let place = (model.job("clean").working ? model.job("clean").step : nil) ?? jobs.first { if case .working = $0.1 { true } else { false } }.map { $0.0.title }
         VStack(alignment: .leading, spacing: 14) {
             if begun {
                 VStack(alignment: .leading, spacing: 1) {
@@ -188,18 +188,18 @@ private struct Finds: View {
         .animation(.smooth(duration: 0.3), value: begun)
     }
 
-    private func row(_ f: AppModel.Finder, _ job: PreviewJob) -> some View {
+    private func row(_ f: AppModel.Finder, _ look: AppModel.Look) -> some View {
         Button { model.page = f.page } label: {
             HStack(spacing: 8) {
                 Text(f.title).fontWeight(.medium)
                 Spacer()
-                switch job.state {
-                case .working:
-                    if job.soFar > 0 { Text(Size.text(job.soFar)).monospacedDigit().foregroundStyle(Color.hollowSoft).contentTransition(.numericText()).animation(.smooth, value: job.soFar) }
+                switch look {
+                case .working(let n):
+                    if n > 0 { Text(Size.text(n)).monospacedDigit().foregroundStyle(Color.hollowSoft).contentTransition(.numericText()).animation(.smooth, value: n) }
                     ProgressView().controlSize(.small).environment(\.colorScheme, .dark)
                 case .failed: Text("Failed, open to see why").foregroundStyle(Color.hollowSoft)
                 case .idle: Text(model.looking ? "Waiting" : "Not looked yet").foregroundStyle(Color.hollowSoft)
-                case .done: Text(job.found.map { $0 > 0 ? Size.text($0) : "Nothing" } ?? "Nothing").monospacedDigit().foregroundStyle((job.found ?? 0) > 0 ? Color.hollowInk : .hollowSoft)
+                case .done(let n): Text(n > 0 ? Size.text(n) : "Nothing").monospacedDigit().foregroundStyle(n > 0 ? Color.hollowInk : .hollowSoft)
                 }
                 Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.hollowSoft)
             }
@@ -207,9 +207,9 @@ private struct Finds: View {
         }
         .buttonStyle(HollowRow())
     }
-    private struct HollowRow: ButtonStyle {
-        func makeBody(configuration c: Configuration) -> some View {
-            Hover { over in c.label.contentShape(Rectangle()).background(.white.opacity(over ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 10)).opacity(c.isPressed ? 0.7 : 1) }
-        }
+}
+struct HollowRow: ButtonStyle {
+    func makeBody(configuration c: Configuration) -> some View {
+        Hover { over in c.label.contentShape(Rectangle()).background(.white.opacity(over ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 10)).opacity(c.isPressed ? 0.7 : 1) }
     }
 }

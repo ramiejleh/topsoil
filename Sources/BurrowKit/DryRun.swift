@@ -68,6 +68,10 @@ public struct DryRun: Sendable {
                 summary.append(text)
             }
         }
+        // Worked out once, here, because pages ask for these on every redraw.
+        let total = summary.lazy.compactMap { $0.firstMatch(of: /Potential space: ([0-9.]+[KMGT]?B)/).flatMap { Size.bytes(String($0.1)) } }.first
+        space = total ?? sections.reduce(0) { $0 + $1.space }
+        skipped = summary.first { $0.hasPrefix("Skipped in this preview · ") }.map { String($0.dropFirst("Skipped in this preview · ".count)) }
     }
 
     private static func row(_ text: String, _ kind: Kind, _ id: Int) -> Row {
@@ -91,14 +95,10 @@ public struct DryRun: Sendable {
         return Row(id: id, kind: kind, name: name, detail: detail.joined(separator: " · "), size: size)
     }
 
-    /// How much would be freed: Mole's own total where it gives one, else the sum of the rows.
-    public var space: Int64 {
-        for line in summary { if let m = line.firstMatch(of: /Potential space: ([0-9.]+[KMGT]?B)/), let b = Size.bytes(String(m.1)) { return b } }
-        return sections.reduce(0) { $0 + $1.space }
-    }
-
     /// What Mole left out because it was in use. The real run looks again, and takes it if it is closed by then.
-    public var skipped: String? { summary.lazy.compactMap { $0.firstMatch(of: /^Skipped in this preview · (.+)/).map { String($0.1) } }.first }
+    public private(set) var skipped: String?
+    /// How much would be freed: Mole's own total where it gives one, else the sum of the rows.
+    public private(set) var space: Int64 = 0
 
     /// How far a clean scan is, from the step it is in. Each number is the share of the time that
     /// has usually passed when Mole reaches that step.
@@ -115,14 +115,22 @@ public struct DryRun: Sendable {
 
 /// The path list `mo clean --dry-run` leaves behind.
 public struct Candidate: Sendable, Identifiable {
-    public let path, size: String
-    public var section = ""
+    public let path, size, section: String
     /// False means the user looks at it before Clean is unlocked. What a removed app left behind may be
     /// all that is left of someone's work, so there a folder's name proves nothing.
-    public var isClearlyCache: Bool { section != "App leftovers" && Owner.isClearlyCache(path) }
-    public var owner: Owner { isClearlyCache ? .caches : Owner(path: path) }
+    public let isClearlyCache: Bool
+    public let owner: Owner
     /// Nil when the size is already part of another path in the list.
-    public var bytes: Int64? { Size.bytes(size) }
+    public let bytes: Int64?
+
+    init(path: String, size: String, section: String) {
+        self.path = path
+        self.size = size
+        self.section = section
+        isClearlyCache = section != "App leftovers" && Owner.isClearlyCache(path)
+        owner = isClearlyCache ? .caches : Owner(path: path)
+        bytes = Size.bytes(size)
+    }
     public var id: String { path }
 
     public static let file = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".config/mole/clean-list.txt")
@@ -134,7 +142,7 @@ public struct Candidate: Sendable, Identifiable {
     public static func read(_ text: String) -> [Candidate] {
         var seen = Set<String>(), section = ""
         return text.components(separatedBy: "\n").compactMap { line in
-            if let m = line.wholeMatch(of: /=== (.+) ===/) { section = String(m.1); return nil }
+            if line.hasPrefix("=== "), line.hasSuffix(" ==="), line.count > 8 { section = String(line.dropFirst(4).dropLast(4)); return nil }
             guard line.hasPrefix("/") else { return nil }
             let at = line.range(of: "  # ", options: .backwards)
             let path = String(at.map { line[..<$0.lowerBound] } ?? line[...])

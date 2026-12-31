@@ -60,7 +60,7 @@ public enum Mole {
         if getpgid(id) == id { kill(-id, SIGTERM) } else { p.terminate() }
     }
 
-    /// `soFar` gets everything printed up to now, each time Mole prints more.
+    /// `soFar` gets everything printed up to now, at most five times a second and once at the end.
     public static func run(_ args: [String], soFar: (@Sendable (String) -> Void)? = nil) async throws -> Output {
         let p = try await Task.detached { try process(args) }.value
         let out = Pipe(), err = Pipe()
@@ -73,8 +73,12 @@ public enum Mole {
             async let errors = Task.detached { err.fileHandleForReading.readDataToEndOfFile() }.value
             let data = await Task.detached {
                 guard let soFar else { return out.fileHandleForReading.readDataToEndOfFile() }
-                var all = Data()
-                while case let more = out.fileHandleForReading.availableData, !more.isEmpty { all.append(more); soFar(String(decoding: all, as: UTF8.self)) }
+                var all = Data(), told = ContinuousClock.now
+                while case let more = out.fileHandleForReading.availableData, !more.isEmpty {
+                    all.append(more)
+                    if told.duration(to: .now) > .milliseconds(200) { soFar(String(decoding: all, as: UTF8.self)); told = .now }
+                }
+                soFar(String(decoding: all, as: UTF8.self))
                 return all
             }.value
             let e = await errors

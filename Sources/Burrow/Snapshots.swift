@@ -9,6 +9,7 @@ import BurrowKit
     static func runIfAsked(_ model: AppModel) async {
         let env = ProcessInfo.processInfo.environment
         if env["BURROW_LAYOUT"] != nil { await checkLayout(model) }
+        if let list = env["BURROW_STALLS"] { await stalls(model, list) }
         if let clicks = env["BURROW_CLICKS"] { await click(clicks, model) }
         guard let folder = env["BURROW_SNAPSHOT"] else { return }
         if let look = env["BURROW_APPEARANCE"] { NSApp.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua) }
@@ -71,6 +72,66 @@ import BurrowKit
         save("\(folder)/Terminal stopped.png")
         print("stopped:", model.run?.running == false, "code:", model.run?.code ?? -99)
         NSApp.terminate(nil)
+    }
+
+    /// BURROW_STALLS=<a clean-list.txt> goes through the app with that scan loaded, and prints the longest
+    /// time the window could not answer during each step. Above 100 ms feels slow.
+    private static func stalls(_ model: AppModel, _ list: String) async {
+        guard let w = NSApp.windows.first(where: { $0.isVisible }), let text = try? String(contentsOfFile: list, encoding: .utf8) else { return }
+        w.setContentSize(NSSize(width: 1080, height: 740))
+        let longest = Longest()
+        Thread.detachNewThread {
+            while true {
+                let sent = ContinuousClock.now, back = DispatchSemaphore(value: 0)
+                DispatchQueue.main.async { back.signal() }
+                back.wait()
+                longest.add(sent.duration(to: .now))
+                usleep(4000)
+            }
+        }
+        func step(_ name: String, _ wait: Double = 0.8, _ work: () -> Void) async {
+            _ = longest.take()
+            work()
+            try? await Task.sleep(for: .seconds(wait))
+            print(String(format: "%6.0f ms  %@", longest.take(), name))
+        }
+        func click(_ x: Double, _ y: Double) {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                if let e = NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: w.frame.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { NSApp.postEvent(e, atStart: false) }
+            }
+        }
+        while model.disk[""] == nil { try? await Task.sleep(for: .milliseconds(300)) }
+        await model.readApps()
+        let job = model.job("clean"), found = Candidate.read(text), sum = found.reduce(Int64(0)) { $0 + ($1.bytes ?? 0) }
+        let rows = Dictionary(grouping: found) { $0.section }.map { "➤ \($0.key)\n" + $0.value.prefix(40).map { "  → \(($0.path as NSString).lastPathComponent) · 1MB dry" }.joined(separator: "\n") }.joined(separator: "\n")
+        await step("scan finishes on Home") { job.finish(.done(DryRun(rows + "\n=====\nPotential space: \(Double(sum) / 1e9)GB · \(found.count) items\n=====")), found) }
+        print("files:", job.candidates.count, "to check:", job.toCheck.count)
+        for page in Page.allCases + [.home] { await step("open \(page.rawValue)") { model.page = page } }
+        await step("open Caches again") { model.page = .clean }
+        await step("tick the box") { job.checked = true }
+        await step("untick the box") { job.checked = false }
+        await step("click the box") { click(54, 525) }
+        print("ticked by the click:", job.checked)
+        await step("open a group") { click(300, 585) }
+        await step("Mole's text") { click(1003, 200) }
+        await step("Every file") { click(905, 200) }
+        if let folder = ProcessInfo.processInfo.environment["BURROW_SNAPSHOT"] { save("\(folder)/Every file.png") }
+        await step("back to the list") { click(832, 200) }
+        await step("Disk") { model.page = .disk }
+        await step("Disk as a list") { click(1026, 80) }
+        await step("Disk as a map") { click(975, 80) }
+        await step("Disk, only apps") { model.diskOnly = .apps }
+        await step("pointer over the map") { for x in stride(from: 60.0, to: 900, by: 60) { hover(at: NSPoint(x: x, y: 450)) } }
+        await step("Apps") { model.page = .uninstall }
+        await step("pick an app") { click(300, 245) }
+        await step("look for space, first 6 seconds", 6) { model.page = .home; model.lookForSpace() }
+        NSApp.terminate(nil)
+    }
+    private final class Longest: @unchecked Sendable {
+        private let lock = NSLock()
+        private var most = Duration.zero
+        func add(_ d: Duration) { lock.withLock { most = max(most, d) } }
+        func take() -> Double { lock.withLock { defer { most = .zero }; return Double(most.components.attoseconds) / 1e15 + Double(most.components.seconds) * 1000 } }
     }
 
     /// Tells the views under a point, measured from the top left, that the pointer is on them.

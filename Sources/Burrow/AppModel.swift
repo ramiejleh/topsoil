@@ -16,6 +16,7 @@ import BurrowKit
     /// The paths that are not plainly caches, and whether the user has looked at them.
     private(set) var toCheck: [Candidate] = []
     var checked = false
+    private(set) var totals: [Owner: Int64] = [:]
     private var task: Task<Void, Never>?
     private var current = UUID()
 
@@ -23,7 +24,9 @@ import BurrowKit
     /// What the scan could free, once it is done.
     var found: Int64? { if case .done(let p) = state { p.space } else { nil } }
     func finished() async { await task?.value }
-    var ready: Bool { if case .done = state { true } else { false } }
+    /// Something was protected since the scan, so it no longer says what Clean would do.
+    var stale = false
+    var ready: Bool { if case .done = state { !stale } else { false } }
 
     func start(_ args: [String]) {
         task?.cancel()
@@ -31,7 +34,9 @@ import BurrowKit
         state = .working
         candidates = []
         toCheck = []
+        totals = [:]
         checked = false
+        stale = false
         step = nil
         soFar = 0
         let started = UUID()
@@ -48,21 +53,27 @@ import BurrowKit
                 }
                 guard !Task.isCancelled else { return }
                 // A failed preview must never look like "nothing to clean".
-                if out.code == 0, args == ["clean", "--dry-run"] {
-                    let text = try String(contentsOf: Candidate.file, encoding: .utf8)
-                    candidates = await Task.detached { Candidate.read(text) }.value
-                    let all = candidates
-                    toCheck = await Task.detached { all.filter { !$0.isClearlyCache } }.value
-                    guard !Task.isCancelled else { return }
-                    if !Candidate.covers(all, DryRun(out.text).space) {
-                        state = .failed("Mole's list of files does not match its scan. Another scan may have been running. Scan again.")
+                let all = out.text + (out.errors.isEmpty ? "" : "\n" + out.errors), ok = out.code == 0
+                let result = await Task.detached { DryRun(all) }.value
+                var list: [Candidate] = []
+                if ok, args == ["clean", "--dry-run"] {
+                    list = try await Task.detached { Candidate.read(try String(contentsOf: Candidate.file, encoding: .utf8)) }.value
+                    if !Candidate.covers(list, result.space) {
+                        if !Task.isCancelled { state = .failed("Mole's list of files does not match its scan. Another scan may have been running. Scan again.") }
                         return
                     }
                 }
-                let all = out.text + (out.errors.isEmpty ? "" : "\n" + out.errors)
-                state = out.code == 0 ? .done(DryRun(all)) : .failed(DryRun(all).raw)
+                guard !Task.isCancelled else { return }
+                finish(ok ? .done(result) : .failed(result.raw), list)
             } catch { if !Task.isCancelled { state = .failed(error.localizedDescription) } }
         }
+    }
+    /// Everything pages need is worked out here, once, not while they draw.
+    func finish(_ end: State, _ list: [Candidate]) {
+        candidates = list
+        toCheck = list.filter { !$0.isClearlyCache }
+        totals = list.reduce(into: [:]) { $0[$1.owner, default: 0] += $1.bytes ?? 0 }
+        state = end
     }
     func reset() { task?.cancel(); state = .idle }
 }

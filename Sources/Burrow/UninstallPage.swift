@@ -1,6 +1,17 @@
 import SwiftUI
 import BurrowKit
 
+/// App icons are slow to read, and every redraw asks for them again.
+@MainActor enum Icons {
+    private static var known: [String: NSImage] = [:]
+    static func of(_ path: String) -> NSImage {
+        if let i = known[path] { return i }
+        let i = NSWorkspace.shared.icon(forFile: path)
+        known[path] = i
+        return i
+    }
+}
+
 struct UninstallPage: View {
     enum PersonalData: String, CaseIterable { case usual = "Let Mole choose", all = "Select all of it", none = "Keep all of it" }
     @Environment(AppModel.self) private var model
@@ -53,7 +64,7 @@ struct UninstallPage: View {
         return Button { picked.formSymmetricDifference([a.id]) } label: {
             HStack(spacing: 12) {
                 Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 17)).foregroundStyle(on ? Color.grass : Color.inkSoft.opacity(0.6))
-                Image(nsImage: NSWorkspace.shared.icon(forFile: a.path)).resizable().frame(width: 34, height: 34)
+                Image(nsImage: Icons.of(a.path)).resizable().frame(width: 34, height: 34)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(a.name).font(.system(size: 14, weight: .medium)).lineLimit(1)
                     HStack(spacing: 5) { Swatch(owner: a.maker == "Apple" ? .system : .apps); Text(a.maker == "App" ? "Other" : a.maker).font(.callout).foregroundStyle(Color.inkSoft) }

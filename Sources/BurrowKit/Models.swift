@@ -67,8 +67,17 @@ public struct History: Decodable, Sendable {
 public enum Size {
     /// Reads Mole's own sizes, such as "752.0MB". Mole counts in thousands.
     public static func bytes(_ text: String) -> Int64? {
-        guard let m = text.wholeMatch(of: /([0-9]+(?:\.[0-9]+)?)\s*([KMGT]?B)/), let n = Double(m.1) else { return nil }
-        let unit: Double = ["B": 1, "KB": 1e3, "MB": 1e6, "GB": 1e9, "TB": 1e12][String(m.2)]!
+        let number = text.prefix { $0.isASCII && $0.isNumber || $0 == "." }
+        let unit: Double
+        switch text.dropFirst(number.count).trimmingCharacters(in: .whitespaces) {
+        case "B": unit = 1
+        case "KB": unit = 1e3
+        case "MB": unit = 1e6
+        case "GB": unit = 1e9
+        case "TB": unit = 1e12
+        default: return nil
+        }
+        guard number.first != ".", number.last != ".", let n = Double(number) else { return nil }
         return Int64(n * unit)
     }
     /// Mole's own size, written the way the rest of the app writes sizes.

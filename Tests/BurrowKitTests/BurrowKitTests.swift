@@ -170,6 +170,13 @@ import Testing
     ])
     func strictCacheRule(path: String, expected: Bool) { #expect(Owner.isClearlyCache(path, home: "/Users/me") == expected) }
 
+    /// This once took 5 seconds for a real scan, on every click.
+    @Test func judgingAThousandFilesIsQuick() {
+        let text = (0..<1200).map { "/Users/me/Library/Application Support/BraveSoftware/Brave-Browser/component_crx_cache/part\($0)/data  # 1.2MB" }.joined(separator: "\n")
+        let time = ContinuousClock().measure { #expect(Candidate.read(text).count == 1200) }
+        #expect(time < .milliseconds(500))
+    }
+
     @Test func aUserNamedCacheIsNotACache() { #expect(!Owner.isClearlyCache("/Users/cache/Library/Application Support/OldApp", home: "/Users/cache")) }
 
     @Test func leftoversAreAlwaysLookedAt() {

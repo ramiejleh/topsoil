@@ -20,17 +20,29 @@ public enum Owner: String, CaseIterable, Sendable, Identifiable {
     public static func isClearlyCache(_ path: String, home: String = NSHomeDirectory()) -> Bool {
         let inHome = path.hasPrefix(home + "/")
         // Never judged by the user's own name, or by a word inside a longer one: "Geocaching" is no cache.
-        let p = inHome ? String(path.dropFirst(home.count)) : path
-        if p.lowercased().contains("/.trash") { return false }
-        if Owner(path: path, home: home) == .you {
-            // In your own folders, only what tools write under names of their own.
-            return p.contains(/\/(__pycache__|\.pytest_cache|\.ruff_cache|\.mypy_cache|\.zcompdump[^\/]*)(\/|$)|\.pyc$/)
+        let parts = (inHome ? path.dropFirst(home.count) : path[...]).split(separator: "/")
+        if parts.contains(where: { $0.lowercased().hasPrefix(".trash") }) { return false }
+        // In your own folders, only what tools write under names of their own.
+        if Owner(path: path, home: home) == .you { return parts.contains { toolCaches.contains($0.lowercased()) || $0.hasPrefix(".zcompdump") } || path.hasSuffix(".pyc") }
+        let temp = parts.first == "private" ? parts.dropFirst() : parts[...]
+        if temp.count > 5, temp.starts(with: ["var", "folders"]), ["C", "T"].contains(temp[temp.startIndex + 4]) { return true }
+        return parts.contains(where: isCacheName)
+    }
+
+    private static let toolCaches: Set = ["__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache"]
+    private static let plainCaches: Set = ["cache", "caches", "cacache", "_cacache", "cacheddata", "cachedextensions", "cachedextensionvsixs", "cachedprofiles", "cachedprofilesdata", "cachedconfigurations",
+                                           "log", "logs", "tmp", "temp", "temporaryitems", "crashreporter", "crashreports", "crash reports", "diagnosticreports", "deriveddata", "crashpad"]
+
+    /// Plain string work, not a regular expression: this runs for a thousand files at a time.
+    private static func isCacheName(_ name: Substring) -> Bool {
+        let low = name.lowercased()
+        if plainCaches.contains(low) || low.hasPrefix(".zcompdump") || low.hasSuffix(".pyc") || low.hasSuffix(".log") || low.contains(".log.") { return true }
+        // "GPUCache", "component_crx_cache" and "Code Cache", but not "geocache".
+        for ending in ["cache", "caches"] where low.hasSuffix(ending) && name.count > ending.count {
+            let word = name.suffix(ending.count), before = name.dropLast(ending.count).last!
+            if " ._-".contains(before) || word.first == "C" { return true }
         }
-        if p.contains(/^(\/private)?\/var\/folders\/[^\/]+\/[^\/]+\/[CT]\//) { return true }
-        return p.split(separator: "/").contains { part in
-            part.wholeMatch(of: /(.*[ ._-])?[Cc]aches?|.*[A-Za-z0-9]Caches?|_?cacache|Cached(Data|Extensions|ExtensionVSIXs|Profiles|ProfilesData|Configurations)/) != nil
-                || part.wholeMatch(of: /[Ll]ogs?|.*\.log(\..*)?|[Tt]e?mp|TemporaryItems|\.zcompdump.*|.*\.pyc|CrashReporter|Crash ?[Rr]eports|DiagnosticReports|DerivedData|Crashpad/) != nil
-        }
+        return false
     }
 
     public init(path: String, cleanable: Bool = false, home: String = NSHomeDirectory()) {

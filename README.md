@@ -23,3 +23,4 @@ Every owner keeps its colour on every page; the colours are checked for colour-b
 These work in debug builds only (`swift build`), not in the installed app.
 `BURROW_SNAPSHOT=<folder>` makes the app draw its pages to PNG files and quit. `BURROW_LAYOUT=1` checks that the
 terminal always fits the window, and `BURROW_CLICKS="192,26"` clicks points and prints the page each one led to.
+`BURROW_STALLS=<a clean-list.txt>` walks through the app with that scan loaded and prints how long the window froze at each step.

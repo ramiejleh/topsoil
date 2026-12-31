@@ -54,8 +54,8 @@ struct PreviewResults: View {
     /// Whose a row is, for pages where that is known.
     var owner: ((DryRun.Section, DryRun.Row) -> Owner?)?
     var totals: [Owner: Int64] = [:]
-    var showFiles: (() -> Void)?
-    @State private var raw = false
+    private enum Look { case list, files, raw }
+    @State private var view = Look.list
     @State private var flipped: Set<Int> = []
 
     var body: some View {
@@ -82,12 +82,11 @@ struct PreviewResults: View {
                     Text("can go").font(.wide(16, .medium)).foregroundStyle(Color.inkSoft).lineLimit(1)
                 } else { Text(p.summary.first { $0.hasPrefix("Would apply") }?.replacingOccurrences(of: "Would apply", with: "Would do") ?? "Nothing to clear").font(.wide(22)) }
                 Spacer()
-                if let showFiles { Button("Every File…", action: showFiles) }
-                Choice(value: $raw, options: [("List", false), ("Mole's text", true)]).help("Mole's text is exactly what Mole printed")
+                Choice(value: $view, options: [("List", .list)] + (job.candidates.isEmpty ? [] : [("Every file", .files)]) + [("Mole's text", .raw)]).help("Mole's text is exactly what Mole printed")
             }
             .padding(.horizontal, 28).padding(.top, 14).padding(.bottom, 10)
             if totals.values.contains(where: { $0 > 0 }) { OwnerBar(totals: totals).padding(.bottom, 8) }
-            if raw {
+            if view == .files, !job.candidates.isEmpty { CandidateList(job: job) } else if view == .raw {
                 ScrollView([.vertical, .horizontal]) { Text(p.raw).font(.callout.monospaced()).textSelection(.enabled).padding(28).frame(maxWidth: .infinity, alignment: .leading) }
             } else { list(p) }
         }
@@ -97,7 +96,7 @@ struct PreviewResults: View {
     private var toCheck: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Look at \(job.toCheck.count == 1 ? "this one" : "these \(job.toCheck.count)") first").font(.wide(16, .semibold))
-            Text("Mole would delete them too, but they are not plainly caches. To keep one, protect it under Every File.").foregroundStyle(Color.inkSoft)
+            Text("Mole would delete them too, but they are not plainly caches. To keep one, protect it under Every file.").foregroundStyle(Color.inkSoft)
             ScrollView {
                 LazyVStack(spacing: 8) {
                     ForEach(job.toCheck) { c in
@@ -200,7 +199,6 @@ struct TaskPage: View {
 struct CleanPage: View {
     @Environment(AppModel.self) private var model
     @State private var volume: String?
-    @State private var showFiles = false
 
     var body: some View {
         let job = model.job("clean")
@@ -229,10 +227,8 @@ struct CleanPage: View {
             }
         } content: {
             PreviewResults(job: job, folded: true, owner: volume == nil ? Self.owner : nil,
-                           totals: job.candidates.reduce(into: [:]) { $0[$1.owner, default: 0] += $1.bytes ?? 0 },
-                           showFiles: volume == nil ? { showFiles = true } : nil)
+                           totals: job.totals)
         }
-        .sheet(isPresented: $showFiles) { CandidateList() }
     }
 
     private static func owner(_ s: DryRun.Section, _ r: DryRun.Row) -> Owner? {
@@ -249,45 +245,38 @@ struct CleanPage: View {
 /// Every path the last clean preview listed, each of which can be protected.
 struct CandidateList: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    @State private var all: [Candidate] = []
+    let job: PreviewJob
     @State private var search = ""
-    @State private var kept: Set<String> = []
+    @State private var kept = Set((try? ListFile.clean.entries()) ?? [])
+    /// Asked once: it is a question to the disk, and there are a thousand rows.
+    @State private var hasList = ListFile.clean.exists
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("\(all.count) paths in the last scan").font(.wide(17, .semibold))
-                Spacer()
-                TextField("Filter", text: $search, prompt: Text("Filter")).textFieldStyle(.roundedBorder).frame(width: 220)
+        let shown = search.isEmpty ? job.candidates : job.candidates.filter { $0.path.localizedCaseInsensitiveContains(search) }
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 14) {
+                TextField("Find a file", text: $search, prompt: Text("Find a file")).textFieldStyle(.plain).padding(.horizontal, 14).frame(width: 260, height: 32).background(Color.raised, in: Capsule())
+                Text(!hasList ? "To protect files here, first save Mole's defaults under Settings, Protected." : job.stale ? "Protected. Scan again before you clean." : "\(shown.count) files").foregroundStyle(Color.inkSoft)
             }
-            .padding(16)
-            List(all.filter { search.isEmpty || $0.path.localizedCaseInsensitiveContains(search) }) { c in
-                HStack {
-                    Swatch(owner: c.owner)
-                    Text((c.path as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.middle).help(c.path)
-                    Spacer()
-                    Text(Size.text(c.size)).monospacedDigit().foregroundStyle(Color.inkSoft)
-                    if kept.contains(c.path) { Text("Protected").foregroundStyle(Color.inkSoft) } else {
-                        Button("Protect") { model.attempt { try ListFile.clean.add(c.path); kept.insert(c.path); model.job("clean").reset() } }
-                            .disabled(!ListFile.clean.exists)
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(shown) { c in
+                        HStack(spacing: 10) {
+                            Swatch(owner: c.owner)
+                            Text((c.path as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.middle).help(c.path)
+                            Spacer()
+                            Text(Size.text(c.size)).monospacedDigit().foregroundStyle(Color.inkSoft)
+                            if kept.contains(c.path) { Text("Protected").foregroundStyle(Color.inkSoft) } else {
+                                Button("Protect") { model.attempt { try ListFile.clean.add(c.path); kept.insert(c.path); job.stale = true } }.disabled(!hasList)
+                            }
+                        }
+                        .frame(height: 38)
                     }
                 }
+                .padding(.bottom, 20)
             }
-            HStack {
-                if !ListFile.clean.exists { Text("To protect files here, first save Mole's defaults on the Protected page.").foregroundStyle(Color.inkSoft) }
-                else if !kept.isEmpty { Text("Scan again to see the new list.").foregroundStyle(Color.inkSoft) }
-                Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
-            }
-            .padding(16)
         }
-        .scrollContentBackground(.hidden).background(Color.surface).foregroundStyle(Color.ink).buttonStyle(Pill())
-        .frame(width: 760, height: 520)
-        .task {
-            all = Candidate.read((try? String(contentsOf: Candidate.file, encoding: .utf8)) ?? "")
-            kept = Set((try? ListFile.clean.entries()) ?? [])
-        }
+        .padding(.horizontal, 28)
     }
 }
 

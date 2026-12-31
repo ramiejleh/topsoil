@@ -1,5 +1,5 @@
 import SwiftUI
-import BurrowKit
+import TopsoilKit
 
 struct ProtectedPage: View {
     @Environment(AppModel.self) private var model
@@ -12,7 +12,7 @@ struct ProtectedPage: View {
             }
         } options: {} content: {
             HStack(spacing: 0) {
-                PathListView(title: "Never cleaned", file: .clean, empty: model.advanced ? "Mole's defaults are in use." : "Nothing added. Burrow already leaves alone what it isn't sure about.") { model.job("clean").reset(); model.protectionChanged() }
+                PathListView(title: "Never cleaned", file: .clean, empty: model.advanced ? "Mole's defaults are in use." : "Nothing added. Topsoil already leaves alone what it isn't sure about.") { model.job("clean").reset(); model.protectionChanged() }
                 if model.advanced {
                     Color.line.frame(width: 1)
                     PathListView(title: "Skipped by Tune-up", file: .optimize, canAdd: false, empty: "Every task runs.") { model.job("optimize").reset() }
@@ -30,7 +30,7 @@ struct SettingsPage: View {
     @State private var removing = false
 
     var body: some View {
-        PageLayout(about: model.advanced ? "Access, updates and Mole itself." : "What Burrow may see, and how much it shows you.") {} options: {} content: {
+        PageLayout(about: model.advanced ? "Access, updates and Mole itself." : "What Topsoil may see, and how much it shows you.") {} options: {} content: {
         Form {
             Section("Advanced") {
                 Toggle("Show advanced options", isOn: Binding(get: { model.advanced }, set: { model.advanced = $0 }))
@@ -48,8 +48,8 @@ struct SettingsPage: View {
                     Button(model.access == .on ? "Change in System Settings" : "Open System Settings") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!) }
                 }
                 Text(model.access == .on
-                    ? "Burrow can look in protected folders and empty the Trash."
-                    : "Lets Burrow look in protected folders and empty the Trash. Turn on Burrow in the list, then quit Burrow and open it again.").foregroundStyle(Color.inkSoft)
+                    ? "Topsoil can look in protected folders and empty the Trash."
+                    : "Lets Topsoil look in protected folders and empty the Trash. Turn on Topsoil in the list, then quit Topsoil and open it again.").foregroundStyle(Color.inkSoft)
             }
             if model.advanced { Section("Terminal") {
                 LabeledContent("Tab completion for mo") {
@@ -76,7 +76,7 @@ struct SettingsPage: View {
                     Button("Remove…", role: .destructive) { removing = true }
                         .confirmationDialog("Remove Mole from this Mac?", isPresented: $removing) {
                             Button("Remove Mole", role: .destructive) { model.open("Remove Mole", ["remove"]) }
-                        } message: { Text("Burrow cannot do anything without it. Your protected lists go to the Trash.") }
+                        } message: { Text("Topsoil cannot do anything without it. Your protected lists go to the Trash.") }
                 }
             } }
         }

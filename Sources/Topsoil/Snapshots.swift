@@ -1,33 +1,34 @@
 // Only in debug builds: the installed app must not be steered from outside.
 #if DEBUG
 import SwiftUI
-import BurrowKit
+import TopsoilKit
 
-/// BURROW_SNAPSHOT=<folder> draws each page to a PNG and quits, to check the look without clicking.
-/// BURROW_PAGES="Clean,Health" limits it to those. It only runs previews and other commands that change nothing.
+/// TOPSOIL_SNAPSHOT=<folder> draws each page to a PNG and quits, to check the look without clicking.
+/// TOPSOIL_PAGES="Clean,Health" limits it to those. It only runs previews and other commands that change nothing.
 @MainActor enum Snapshots {
     static func runIfAsked(_ model: AppModel) async {
         let env = ProcessInfo.processInfo.environment
-        if env["BURROW_LAYOUT"] != nil { await checkLayout(model) }
-        if let folder = env["BURROW_STORY"] { await story(model, folder) }
-        if let list = env["BURROW_STALLS"] { await stalls(model, list) }
-        if let clicks = env["BURROW_CLICKS"] { await click(clicks, model) }
-        guard let folder = env["BURROW_SNAPSHOT"] else { return }
-        if let look = env["BURROW_APPEARANCE"] { NSApp.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua) }
+        if env["TOPSOIL_LAYOUT"] != nil { await checkLayout(model) }
+        if let folder = env["TOPSOIL_STORY"] { await story(model, folder) }
+        if let folder = env["TOPSOIL_INSTALL"] { await install(model, folder) }
+        if let list = env["TOPSOIL_STALLS"] { await stalls(model, list) }
+        if let clicks = env["TOPSOIL_CLICKS"] { await click(clicks, model) }
+        guard let folder = env["TOPSOIL_SNAPSHOT"] else { return }
+        if let look = env["TOPSOIL_APPEARANCE"] { NSApp.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua) }
         // The terminal stops drawing while its window is covered, so the window is kept on top.
         if let w = NSApp.windows.first(where: { $0.isVisible }) {
             w.level = .floating
             w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             w.orderFrontRegardless()
-            if env["BURROW_SMALL"] != nil { w.setContentSize(NSSize(width: 960, height: 660)) }
+            if env["TOPSOIL_SMALL"] != nil { w.setContentSize(NSSize(width: 960, height: 660)) }
         }
-        let only = env["BURROW_PAGES"]?.components(separatedBy: ",")
+        let only = env["TOPSOIL_PAGES"]?.components(separatedBy: ",")
         let pages = Page.allCases.filter { only?.contains($0.rawValue) ?? true }
         let tools: [Page: String] = [.clean: "clean", .optimize: "optimize"], lists: [Page: String] = [.installers: "installer", .slim: "slim", .purge: "purge"]
-        if env["BURROW_LOOK"] != nil { model.lookForSpace() } else { for tool in pages.compactMap({ tools[$0] }) { model.job(tool).start([tool, "--dry-run"]) }; pages.compactMap { lists[$0] }.forEach(model.find) }
-        if pages.contains(.uninstall), let app = env["BURROW_APP"] { model.job("uninstall").start(["uninstall", "--dry-run", app]) }
-        // BURROW_DURING=1 also draws the first page while its scan is still running.
-        if env["BURROW_DURING"] != nil, let first = pages.first {
+        if env["TOPSOIL_LOOK"] != nil { model.lookForSpace() } else { for tool in pages.compactMap({ tools[$0] }) { model.job(tool).start([tool, "--dry-run"]) }; pages.compactMap { lists[$0] }.forEach(model.find) }
+        if pages.contains(.uninstall), let app = env["TOPSOIL_APP"] { model.job("uninstall").start(["uninstall", "--dry-run", app]) }
+        // TOPSOIL_DURING=1 also draws the first page while its scan is still running.
+        if env["TOPSOIL_DURING"] != nil, let first = pages.first {
             model.page = first
             for second in [5, 30] {
                 try? await Task.sleep(for: .seconds(second == 5 ? 5 : 25))
@@ -50,7 +51,7 @@ import BurrowKit
             try? await Task.sleep(for: .seconds(page == .health ? 3 : 1.5))
             save("\(folder)/\(page.rawValue).png")
         }
-        if env["BURROW_PAGES_ONLY"] != nil { NSApp.terminate(nil); return }
+        if env["TOPSOIL_PAGES_ONLY"] != nil { NSApp.terminate(nil); return }
         model.page = .settings
         model.open("Preview tab completion", ["completion", "--dry-run"])
         try? await Task.sleep(for: .seconds(4))
@@ -76,18 +77,33 @@ import BurrowKit
         NSApp.terminate(nil)
     }
 
-    /// BURROW_STORY=<folder> goes through simple mode from scan to clean, tune-up and uninstall, and draws each step.
+    /// TOPSOIL_INSTALL=<folder> presses Install Mole and draws what follows. TOPSOIL_MO names a file that is not there yet.
+    private static func install(_ model: AppModel, _ folder: String) async {
+        guard !model.hasMole else { print("needs TOPSOIL_MO to name a missing file"); return NSApp.terminate(nil) }
+        try? await Task.sleep(for: .seconds(1))
+        save("\(folder)/Install 1.png")
+        model.installMole()
+        try? await Task.sleep(for: .seconds(1))
+        save("\(folder)/Install 2.png")
+        for _ in 0..<600 where model.install == .working { try? await Task.sleep(for: .milliseconds(100)) }
+        try? await Task.sleep(for: .seconds(2))
+        save("\(folder)/Install 3.png")
+        print("has Mole:", model.hasMole, "install:", model.install)
+        NSApp.terminate(nil)
+    }
+
+    /// TOPSOIL_STORY=<folder> goes through simple mode from scan to clean, tune-up and uninstall, and draws each step.
     /// It really runs those commands, so it refuses to start without a stand-in for Mole (scripts/pretend-mo).
     private static func story(_ model: AppModel, _ folder: String) async {
         let env = ProcessInfo.processInfo.environment
-        guard env["BURROW_MO"] != nil, env["BURROW_CONFIG"] != nil else { print("needs BURROW_MO and BURROW_CONFIG"); return NSApp.terminate(nil) }
-        if let look = env["BURROW_APPEARANCE"] { NSApp.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua) }
-        if let w = NSApp.windows.first(where: { $0.isVisible }) { w.setContentSize(env["BURROW_SMALL"] == nil ? NSSize(width: 1080, height: 740) : NSSize(width: 960, height: 660)) }
+        guard env["TOPSOIL_MO"] != nil, env["TOPSOIL_CONFIG"] != nil else { print("needs TOPSOIL_MO and TOPSOIL_CONFIG"); return NSApp.terminate(nil) }
+        if let look = env["TOPSOIL_APPEARANCE"] { NSApp.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua) }
+        if let w = NSApp.windows.first(where: { $0.isVisible }) { w.setContentSize(env["TOPSOIL_SMALL"] == nil ? NSSize(width: 1080, height: 740) : NSSize(width: 960, height: 660)) }
         func shot(_ name: String, _ wait: Double = 0.9) async { try? await Task.sleep(for: .seconds(wait)); save("\(folder)/\(name).png") }
         func wait(_ most: Double = 20, _ until: () -> Bool) async { for _ in 0..<Int(most * 10) where !until() { try? await Task.sleep(for: .milliseconds(100)) } }
         setlinebuf(stdout)
         model.advanced = false
-        if env["BURROW_PAGES"] != "Apps" {
+        if env["TOPSOIL_PAGES"] != "Apps" {
         model.page = .home
         await wait { model.disk[""] != nil && model.status != nil }
         await shot("1 start")
@@ -102,7 +118,7 @@ import BurrowKit
         print("clean:", model.chore.map { "\($0.state)" } ?? "none", "own list before:", before, "after:", ListFile.clean.exists)
         await shot("5 clean")
         model.chore = nil
-        // Every list: chosen in Burrow, done by the Mole that made it.
+        // Every list: chosen in Topsoil, done by the Mole that made it.
         for (page, tool, wanted) in [(Page.slim, "slim", Set([1, 4, 11])), (.purge, "purge", Set([0, 30, 62])), (.installers, "installer", Set([0]))] {
             let list = model.chooser(tool)
             model.page = page
@@ -121,7 +137,7 @@ import BurrowKit
         let list = model.chooser("purge")
         model.find("purge")
         await list.finished()
-        try? ListFile.protect("/tmp/burrow-example")
+        try? ListFile.protect("/tmp/topsoil-example")
         list.chosen = [0]
         model.take("purge", "Working", after: "After.")
         await wait(20) { model.chore?.working == false }
@@ -175,7 +191,7 @@ import BurrowKit
         NSApp.terminate(nil)
     }
 
-    /// BURROW_STALLS=<a clean-list.txt> goes through the app with that scan loaded, and prints the longest
+    /// TOPSOIL_STALLS=<a clean-list.txt> goes through the app with that scan loaded, and prints the longest
     /// time the window could not answer during each step. Above 100 ms feels slow.
     private static func stalls(_ model: AppModel, _ list: String) async {
         guard let w = NSApp.windows.first(where: { $0.isVisible }), let text = try? String(contentsOfFile: list, encoding: .utf8) else { return }
@@ -201,7 +217,7 @@ import BurrowKit
                 if let e = NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: w.frame.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { NSApp.postEvent(e, atStart: false) }
             }
         }
-        model.advanced = ProcessInfo.processInfo.environment["BURROW_SIMPLE"] == nil
+        model.advanced = ProcessInfo.processInfo.environment["TOPSOIL_SIMPLE"] == nil
         while model.disk[""] == nil { try? await Task.sleep(for: .milliseconds(300)) }
         await model.readApps()
         let job = model.job("clean"), found = Candidate.read(text), sum = found.reduce(Int64(0)) { $0 + ($1.bytes ?? 0) }
@@ -217,7 +233,7 @@ import BurrowKit
         await step("open a group") { click(300, 585) }
         await step("Mole's text") { click(1003, 200) }
         await step("Every file") { click(905, 200) }
-        if let folder = ProcessInfo.processInfo.environment["BURROW_SNAPSHOT"] { save("\(folder)/Every file.png") }
+        if let folder = ProcessInfo.processInfo.environment["TOPSOIL_SNAPSHOT"] { save("\(folder)/Every file.png") }
         await step("back to the list") { click(832, 200) }
         await step("Disk") { model.page = .disk }
         await step("Disk as a list") { click(1026, 80) }
@@ -254,7 +270,7 @@ import BurrowKit
         }
     }
 
-    /// BURROW_CLICKS="192,26 700,400" clicks these points, measured from the top left, and says which page each one led to.
+    /// TOPSOIL_CLICKS="192,26 700,400" clicks these points, measured from the top left, and says which page each one led to.
     private static func click(_ points: String, _ model: AppModel) async {
         guard let w = NSApp.windows.first(where: { $0.isVisible }) else { return }
         w.setContentSize(NSSize(width: 1080, height: 740))
@@ -272,7 +288,7 @@ import BurrowKit
         NSApp.terminate(nil)
     }
 
-    /// BURROW_LAYOUT=1 opens the terminal on every page, at two window sizes, and reports any page
+    /// TOPSOIL_LAYOUT=1 opens the terminal on every page, at two window sizes, and reports any page
     /// where part of it lands outside the window.
     private static func checkLayout(_ model: AppModel) async {
         model.advanced = true

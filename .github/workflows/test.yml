@@ -1,0 +1,16 @@
+name: Test
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      # Mole is not on this machine, so the checks against a real Mole are skipped.
+      - run: swift test
+      - run: scripts/install.sh --build-only

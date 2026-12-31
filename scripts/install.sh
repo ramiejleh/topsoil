@@ -1,33 +1,39 @@
 #!/usr/bin/env bash
-# Builds Burrow and installs it as /Applications/Burrow.app. Run it again after any change.
-#   scripts/install.sh --build-only   builds build/Burrow.app without installing it
+# Builds Topsoil and installs it as /Applications/Topsoil.app. Run it again after any change.
+#   scripts/install.sh --build-only   builds build/Topsoil.app without installing it
+#   scripts/install.sh --release      the same for Intel and Apple silicon, signed for others (used by release.sh)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$HERE"
-swift build -c release
-BIN="$(swift build -c release --show-bin-path)"
-APP="$HERE/build/Burrow.app"
+ARGS=(-c release)
+[[ "${1:-}" == "--release" ]] && ARGS+=(--arch arm64 --arch x86_64)
+swift build "${ARGS[@]}"
+BIN="$(swift build "${ARGS[@]}" --show-bin-path)"
+APP="$HERE/build/Topsoil.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN/Burrow" "$APP/Contents/MacOS/Burrow"
-if [[ ! -f build/Burrow.icns || scripts/make-icon.swift -nt build/Burrow.icns || Sources/Burrow/MoleFigure.swift -nt build/Burrow.icns ]]; then
-  swiftc -parse-as-library -o build/make-icon scripts/make-icon.swift Sources/Burrow/MoleFigure.swift
-  build/make-icon build/Burrow.iconset
-  iconutil -c icns build/Burrow.iconset -o build/Burrow.icns
+cp "$BIN/Topsoil" "$APP/Contents/MacOS/Topsoil"
+if [[ ! -f build/Topsoil.icns || scripts/make-icon.swift -nt build/Topsoil.icns || Sources/Topsoil/MoleFigure.swift -nt build/Topsoil.icns ]]; then
+  swiftc -parse-as-library -o build/make-icon scripts/make-icon.swift Sources/Topsoil/MoleFigure.swift
+  build/make-icon build/Topsoil.iconset
+  iconutil -c icns build/Topsoil.iconset -o build/Topsoil.icns
 fi
-cp build/Burrow.icns "$APP/Contents/Resources/Burrow.icns"
+cp build/Topsoil.icns "$APP/Contents/Resources/Topsoil.icns"
+cp LICENSE "$APP/Contents/Resources/LICENSE.txt"
+cp .build/checkouts/SwiftTerm/LICENSE "$APP/Contents/Resources/SwiftTerm LICENSE.txt"
 WHY="Mole measures and cleans files here, only after you approve a preview."
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>CFBundleName</key><string>Burrow</string>
-  <key>CFBundleDisplayName</key><string>Burrow</string>
-  <key>CFBundleIdentifier</key><string>com.archrx.burrow</string>
-  <key>CFBundleExecutable</key><string>Burrow</string>
-  <key>CFBundleIconFile</key><string>Burrow</string>
+  <key>CFBundleName</key><string>Topsoil</string>
+  <key>CFBundleDisplayName</key><string>Topsoil</string>
+  <key>CFBundleIdentifier</key><string>com.archrx.topsoil</string>
+  <key>CFBundleExecutable</key><string>Topsoil</string>
+  <key>CFBundleIconFile</key><string>Topsoil</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.0</string>
-  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>$(cat VERSION)</string>
+  <key>CFBundleVersion</key><string>$(git rev-list --count HEAD)</string>
+  <key>NSHumanReadableCopyright</key><string>Free software under the GPL-3.0. Not affiliated with Mole.</string>
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
   <key>NSHighResolutionCapable</key><true/>
@@ -38,10 +44,18 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSRemovableVolumesUsageDescription</key><string>$WHY</string>
 </dict></plist>
 PLIST
+sign() { codesign --force --options runtime --entitlements scripts/Topsoil.entitlements "$@" "$APP"; }
+identity() { security find-identity -v -p codesigning | awk -F'"' -v kind="$1" '$2 ~ kind {print $2; exit}'; }
+if [[ "${1:-}" == "--release" ]]; then
+  ID="$(identity "Developer ID Application")"
+  [[ -n "$ID" ]] || { echo "A release needs a Developer ID Application certificate." >&2; exit 1; }
+  sign --timestamp -s "$ID"
+  exit 0
+fi
 # Signed with this Mac's own development identity, or ad hoc without one.
-ID="$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development/ {print $2; exit}')"
-codesign --force --options runtime --entitlements scripts/Burrow.entitlements -s "${ID:--}" "$APP"
+ID="$(identity "Apple Development")"
+sign -s "${ID:--}"
 [[ "${1:-}" == "--build-only" ]] && exit 0
-ditto "$APP" /Applications/Burrow.app
-codesign --verify --deep --strict /Applications/Burrow.app
-echo "Installed /Applications/Burrow.app"
+ditto "$APP" /Applications/Topsoil.app
+codesign --verify --deep --strict /Applications/Topsoil.app
+echo "Installed /Applications/Topsoil.app"

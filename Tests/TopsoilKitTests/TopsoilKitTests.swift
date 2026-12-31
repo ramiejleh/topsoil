@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import BurrowKit
+@testable import TopsoilKit
 
 @Suite struct PreviewTests {
     @Test func clean() {
@@ -107,7 +107,7 @@ import Testing
 
 @Suite struct ListFileTests {
     private func file(_ text: String?) throws -> ListFile {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("burrow-\(UUID().uuidString)")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("topsoil-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent("list")
         if let text { try Data(text.utf8).write(to: url) }
@@ -222,7 +222,7 @@ import Testing
 
 @Suite struct DiskAccessTests {
     private func home() throws -> URL {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("burrow-\(UUID().uuidString)")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("topsoil-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir.appendingPathComponent(".Trash"), withIntermediateDirectories: true)
         return dir
     }
@@ -358,5 +358,35 @@ import Testing
         #expect(ChooserScreen.freed("Removed 2 installers, freed 30MB") == 30_000_000)
         #expect(ChooserScreen.freed("Estimated space freed: 1.2GB | Items: 3 | Free: 150GB") == 1_200_000_000)
         #expect(ChooserScreen.freed("No installers were removed") == nil)
+    }
+}
+
+@Suite struct InstallTests {
+    @Test func homebrewComesFirst() { #expect(Mole.installCommand(brew: "/opt/homebrew/bin/brew") == ["/opt/homebrew/bin/brew", "install", "mole"]) }
+
+    /// Really downloads Mole, into a home folder of its own: TOPSOIL_TEST_INSTALL=1 swift test --filter InstallTests
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["TOPSOIL_TEST_INSTALL"] != nil)) func withoutHomebrew() throws {
+        // Mole refuses a path through a symlink, and /var is one.
+        let home = URL(fileURLWithPath: "/private" + NSTemporaryDirectory() + "topsoil-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        func run(_ command: [String]) throws -> (String, Int32) {
+            let p = Process(), out = Pipe()
+            p.executableURL = URL(fileURLWithPath: command[0])
+            p.arguments = Array(command.dropFirst())
+            p.environment = ["HOME": home.path, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "NO_COLOR": "1"]
+            p.standardInput = FileHandle.nullDevice
+            p.standardOutput = out
+            p.standardError = out
+            try p.run()
+            let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            p.waitUntilExit()
+            return (text, p.terminationStatus)
+        }
+        let (said, code) = try run(Mole.installCommand(brew: nil))
+        #expect(code == 0, "\(said)")
+        let (version, works) = try run([home.path + "/.local/bin/mo", "--version"])
+        #expect(works == 0 && version.contains("Mole version"), "\(version)")
+        print(said, version)
     }
 }

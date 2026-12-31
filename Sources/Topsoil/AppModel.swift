@@ -1,5 +1,5 @@
 import SwiftUI
-import BurrowKit
+import TopsoilKit
 
 /// A dry run and its result, kept while you look at other pages.
 @MainActor @Observable final class PreviewJob {
@@ -119,6 +119,10 @@ import BurrowKit
     var run: TerminalRun?
     var version = ""
     private(set) var access = DiskAccess.unknown
+    /// Read again whenever Topsoil comes to the front, in case Mole was installed or removed elsewhere.
+    private(set) var hasMole = Mole.path != nil
+    enum Install: Equatable { case idle, working, failed(String) }
+    private(set) var install = Install.idle
     /// Goes up after every real run, so pages know to read again.
     private(set) var changes = 0
 
@@ -141,6 +145,7 @@ import BurrowKit
 
     /// Sizes measured without access are too low, so they are forgotten once when access is turned on.
     func checkAccess() {
+        if install != .working { hasMole = Mole.path != nil }
         access = DiskAccess.check()
         let had = UserDefaults.standard.bool(forKey: "hadAccess")
         if access == .on, !had {
@@ -234,7 +239,23 @@ import BurrowKit
         do { let r = try await DiskReport.wholeMac(); if !Task.isCancelled { disk[""] = r } } catch { if !Task.isCancelled { problem = error.localizedDescription } }
     }
 
+    func installMole() {
+        guard install != .working else { return }
+        install = .working
+        Task {
+            let command = Mole.installCommand(brew: Mole.brew)
+            do {
+                let o = try await Mole.run(Array(command.dropFirst()), executable: command[0])
+                let said = DryRun(o.text + "\n" + o.errors).raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                install = Mole.path != nil ? .idle : .failed(said.isEmpty ? "It ended with code \(o.code) and said nothing." : said)
+            } catch { install = .failed(error.localizedDescription) }
+            hasMole = Mole.path != nil
+            if hasMole { await start() }
+        }
+    }
+
     func start() async {
+        hasMole = Mole.path != nil
         if chore?.working != true { try? KeepList.clean.giveBack() }
         if let out = try? await Mole.run(["--version"]) { version = out.text.trimmingCharacters(in: .whitespacesAndNewlines) }
     }
@@ -332,8 +353,8 @@ import BurrowKit
         return o
     }
 
-    /// Mole only uninstalls in a terminal, so it gets one out of sight. The user said yes in Burrow, so
-    /// Burrow answers the one question, and only if it is about the same number of apps.
+    /// Mole only uninstalls in a terminal, so it gets one out of sight. The user said yes in Topsoil, so
+    /// Topsoil answers the one question, and only if it is about the same number of apps.
     func uninstall(_ title: String, _ names: [String], undo: Bool) {
         guard !busy, let mo = Mole.path else { return }
         let c = Chore(.uninstall, title), args = ["uninstall"] + names

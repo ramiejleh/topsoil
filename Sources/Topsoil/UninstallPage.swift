@@ -1,5 +1,5 @@
 import SwiftUI
-import BurrowKit
+import TopsoilKit
 
 /// App icons are slow to read, and every redraw asks for them again.
 @MainActor enum Icons {
@@ -24,7 +24,7 @@ struct UninstallPage: View {
     var body: some View {
         let job = model.job("uninstall")
         PageLayout(about: model.advanced ? "Removes apps together with the files they leave around the system. Everything goes to the Trash unless you turn that off. Quit the apps first."
-                                         : "Pick the apps you no longer use. Burrow removes them with the leftovers that are clearly theirs.") {
+                                         : "Pick the apps you no longer use. Topsoil removes them with the leftovers that are clearly theirs.") {
             if !model.advanced { RemoveButton(apps: model.apps.filter { picked.contains($0.id) }, args: args) } else { PreviewButtons(title: picked.count == 1 ? "Uninstall 1 app" : "Uninstall \(picked.count) apps", job: job, args: args, look: "Preview", verb: "Uninstall…",
                            confirm: permanent ? "The apps and their files are deleted right away and cannot be restored from the Trash. Mole shows its plan and asks once more below." : nil)
                 .disabled(picked.isEmpty) }

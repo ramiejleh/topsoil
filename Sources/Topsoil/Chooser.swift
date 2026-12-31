@@ -1,10 +1,10 @@
 import SwiftUI
 import SwiftTerm
-import BurrowKit
+import TopsoilKit
 
-/// Mole scans once and then waits at its own list, out of sight. The user chooses in Burrow, and the choice
+/// Mole scans once and then waits at its own list, out of sight. The user chooses in Topsoil, and the choice
 /// is passed to that same waiting Mole, so nothing is scanned twice. Every step is read back from the screen;
-/// if anything is not as expected, Burrow stops before Mole's last question and nothing is removed.
+/// if anything is not as expected, Topsoil stops before Mole's last question and nothing is removed.
 @MainActor @Observable final class Chooser {
     enum State { case idle, scanning, ready, empty, failed(String) }
     let tool: String
@@ -77,7 +77,7 @@ import BurrowKit
         defer { close(); picks = []; chosen = []; state = .idle }
         do {
             guard !wanted.isEmpty else { throw lost }
-            guard keeps == kept else { throw MoleError("What is protected changed after this scan, so Burrow stopped. Nothing was removed. Look again first.") }
+            guard keeps == kept else { throw MoleError("What is protected changed after this scan, so Topsoil stopped. Nothing was removed. Look again first.") }
             for i in picks.indices {
                 if picks[i].ticked == wanted.contains(i) { continue }
                 try await move(to: i)
@@ -89,7 +89,7 @@ import BurrowKit
             }
             try await press("\r") { ChooserScreen.asks($0) != nil }
             guard ChooserScreen.asks(text) == wanted.count else { throw lost }
-            // The user was only told about cloud folders that Burrow knew of.
+            // The user was only told about cloud folders that Topsoil knew of.
             guard !text.contains("Cloud-synced") || picks.contains(where: { $0.cloud && wanted.contains($0.id) }) else { throw lost }
             // Mole throws away keys pressed before it listens.
             try await Task.sleep(for: .milliseconds(400))
@@ -105,7 +105,7 @@ import BurrowKit
 
     // MARK: Reading and pressing
 
-    private var lost: MoleError { MoleError("Mole's list was not as expected, so Burrow stopped. Nothing was removed.") }
+    private var lost: MoleError { MoleError("Mole's list was not as expected, so Topsoil stopped. Nothing was removed.") }
     private var lines: [String] {
         guard let t = term?.terminal else { return [] }
         return (0..<t.rows).map { t.getLine(row: $0)?.translateToString(trimRight: true) ?? "" }

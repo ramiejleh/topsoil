@@ -16,7 +16,7 @@ public struct Output: Sendable {
 public enum Mole {
     public static var path: String? {
         #if DEBUG
-        if let p = ProcessInfo.processInfo.environment["BURROW_MO"] { return p }
+        if let p = ProcessInfo.processInfo.environment["TOPSOIL_MO"] { return FileManager.default.isExecutableFile(atPath: p) ? p : nil }
         #endif
         return ["/opt/homebrew/bin/mo", "/usr/local/bin/mo", "\(NSHomeDirectory())/.local/bin/mo"]
             .first { FileManager.default.isExecutableFile(atPath: $0) }
@@ -49,7 +49,7 @@ public enum Mole {
     public static func defaultKeeps() throws -> [String] {
         let real = URL(fileURLWithPath: path ?? "").resolvingSymlinksInPath().deletingLastPathComponent()
         let base = ["../libexec/lib/core/base.sh", "lib/core/base.sh", "../lib/core/base.sh"].map { real.appendingPathComponent($0).standardizedFileURL.path } + ["\(NSHomeDirectory())/.config/mole/lib/core/base.sh"]
-        guard let file = base.first(where: { FileManager.default.fileExists(atPath: $0) }) else { throw MoleError("Burrow could not read what Mole keeps by default, so nothing was cleaned.") }
+        guard let file = base.first(where: { FileManager.default.fileExists(atPath: $0) }) else { throw MoleError("Topsoil could not read what Mole keeps by default, so nothing was cleaned.") }
         let p = Process(), out = Pipe()
         p.executableURL = URL(fileURLWithPath: "/bin/bash")
         p.arguments = ["-c", "source \"$0\" > /dev/null 2>&1; printf '%s\\n' \"${DEFAULT_WHITELIST_PATTERNS[@]}\"", file]
@@ -57,12 +57,30 @@ public enum Mole {
         p.standardError = FileHandle.nullDevice
         try p.run()
         let found = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).components(separatedBy: "\n").filter { !$0.isEmpty }
-        if found.count < 5 { throw MoleError("Burrow could not read what Mole keeps by default, so nothing was cleaned.") }
+        if found.count < 5 { throw MoleError("Topsoil could not read what Mole keeps by default, so nothing was cleaned.") }
         return found
     }
 
-    private static func process(_ args: [String]) throws -> Process {
-        guard let path else { throw MoleError("Mole is not installed. Run: brew install mole") }
+    public static var brew: String? {
+        ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"].first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
+
+    /// The two ways Mole itself documents. Its script gets a folder of the user's own, so no password is needed,
+    /// and it checks what it downloads. It is saved before it runs, so half a download is never run.
+    public static func installCommand(brew: String?) -> [String] {
+        if let brew { return [brew, "install", "mole"] }
+        return ["/bin/bash", "-c", """
+            set -euo pipefail
+            script="$(mktemp "${TMPDIR:-/tmp}/topsoil-mole.XXXXXX")"
+            trap 'rm -f "$script"' EXIT
+            curl -fsSL --connect-timeout 10 --max-time 60 https://raw.githubusercontent.com/tw93/Mole/main/install.sh -o "$script"
+            mkdir -p "$HOME/.local/bin"
+            /bin/bash "$script" --prefix "$HOME/.local/bin"
+            """]
+    }
+
+    private static func process(_ args: [String], _ executable: String? = nil) throws -> Process {
+        guard let path = executable ?? path else { throw MoleError("Mole is not installed. Run: brew install mole") }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: path)
         p.arguments = args
@@ -80,8 +98,8 @@ public enum Mole {
     }
 
     /// `soFar` gets everything printed up to now, at most five times a second and once at the end.
-    public static func run(_ args: [String], soFar: (@Sendable (String) -> Void)? = nil) async throws -> Output {
-        let p = try await Task.detached { try process(args) }.value
+    public static func run(_ args: [String], executable: String? = nil, soFar: (@Sendable (String) -> Void)? = nil) async throws -> Output {
+        let p = try await Task.detached { try process(args, executable) }.value
         let out = Pipe(), err = Pipe()
         p.standardOutput = out
         p.standardError = err

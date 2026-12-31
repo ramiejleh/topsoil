@@ -1,5 +1,5 @@
 import SwiftUI
-import BurrowKit
+import TopsoilKit
 
 /// Find junk, see in plain words what it is, take it away. On Home it looks with every tool, and points to what the others found.
 struct JunkCard: View {
@@ -14,14 +14,14 @@ struct JunkCard: View {
             if let chore { cleaning(chore) } else {
                 switch job.state {
                 case .idle:
-                    words("Is there junk on your Mac?", "Apps leave temporary files behind. Burrow finds them and shows you what they are before anything goes.")
+                    words("Is there junk on your Mac?", "Apps leave temporary files behind. Topsoil finds them and shows you what they are before anything goes.")
                     Button("Find Junk") { look() }.buttonStyle(BigPill()).disabled(model.busy)
                 case .working:
-                    words(job.soFar > 0 ? "\(Size.text(job.soFar)) so far" : "Looking around", model.again ? "That was a while ago, so Burrow looks again first." : "This takes a minute or two. Nothing is deleted.")
+                    words(job.soFar > 0 ? "\(Size.text(job.soFar)) so far" : "Looking around", model.again ? "That was a while ago, so Topsoil looks again first." : "This takes a minute or two. Nothing is deleted.")
                     DigBar(value: job.progress, dark: true).padding(.vertical, 6)
                     Button("Stop") { if home { model.stopLooking() } else { job.reset() } }.buttonStyle(Pill(dark: true))
                 case .failed(let why):
-                    words("That did not work", "Burrow could not finish looking. Nothing was deleted.")
+                    words("That did not work", "Topsoil could not finish looking. Nothing was deleted.")
                     HStack { Button("Try Again") { look() }.buttonStyle(BigPill()); Details(text: why) }
                     if home { others }
                 case .done where job.stale:
@@ -55,7 +55,7 @@ struct JunkCard: View {
                     Button("Cancel", role: .cancel) {}
                 } message: { Text("What is in the Trash cannot be put back after this.") }
             if home { others }
-            if !home, !j.kept.isEmpty { Text("Burrow leaves \(j.kept.count == 1 ? "1 other thing" : "\(j.kept.count) other things") alone, because they might matter to you.").font(.system(size: 12)).foregroundStyle(Color.hollowSoft).fixedSize(horizontal: false, vertical: true) }
+            if !home, !j.kept.isEmpty { Text("Topsoil leaves \(j.kept.count == 1 ? "1 other thing" : "\(j.kept.count) other things") alone, because they might matter to you.").font(.system(size: 12)).foregroundStyle(Color.hollowSoft).fixedSize(horizontal: false, vertical: true) }
         }
     }
 
@@ -223,9 +223,9 @@ struct RemoveButton: View {
         Task {
             await job.finished()
             checking = false
-            guard case .done(let p) = job.state else { model.problem = "Burrow could not find out what belongs to \(who). Nothing was removed."; return }
+            guard case .done(let p) = job.state else { model.problem = "Topsoil could not find out what belongs to \(who). Nothing was removed."; return }
             let rows = p.sections.flatMap(\.rows).filter { $0.kind != .review && ($0.name.hasPrefix("/") || $0.name.hasPrefix("~")) }
-            guard !rows.isEmpty else { model.problem = "Burrow could not find out what belongs to \(who). Nothing was removed."; return }
+            guard !rows.isEmpty else { model.problem = "Topsoil could not find out what belongs to \(who). Nothing was removed."; return }
             let size = rows.reduce(Int64(0)) { $0 + ($1.size.flatMap(Size.bytes) ?? 0) }, more = max(rows.count - apps.count, 0)
             let brew = apps.contains { $0.source == "Homebrew" }
             plan = "This frees about \(Size.text(size))" + (more > 0 ? ", with \(more == 1 ? "1 file or folder" : "\(more) files and folders") that \(apps.count == 1 ? "it" : "they") left around your Mac. " : ". ")
@@ -300,7 +300,7 @@ struct PickPage: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 if tool == .purge {
                     Color.line.frame(width: 1)
-                    PathListView(title: "Where to look", file: .purge, creating: true, empty: "Burrow looks in the usual places, such as Projects and Developer in your home folder. Add a folder to look there instead.") { list.reset() }.frame(width: 280)
+                    PathListView(title: "Where to look", file: .purge, creating: true, empty: "Topsoil looks in the usual places, such as Projects and Developer in your home folder. Add a folder to look there instead.") { list.reset() }.frame(width: 280)
                 }
             }
         }

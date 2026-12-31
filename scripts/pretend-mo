@@ -1,8 +1,8 @@
 #!/bin/bash
 # A stand-in for Mole, for trying the simple clean, tune-up and uninstall without deleting anything.
-# Reading goes to the real mo. Used with BURROW_STORY, see the README.
+# Reading goes to the real mo. Used with TOPSOIL_STORY, see the README.
 REAL=/opt/homebrew/bin/mo
-C="${BURROW_CONFIG:?}"
+C="${TOPSOIL_CONFIG:?}"
 sections() { for s in "User essentials" "Browsers" "Developer tools" "Apps & utilities" "Large files"; do echo; echo "➤ $s"; echo "  → Something · 1MB dry"; sleep 0.5; done; }
 case "$*" in
   "clean --dry-run")

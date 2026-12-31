@@ -1,7 +1,7 @@
 import SwiftUI
-import BurrowKit
+import TopsoilKit
 
-/// Burrow is drawn as a piece of ground: sky above, earth below. Day in light mode, night in dark.
+/// Topsoil is drawn as a piece of ground: sky above, earth below. Day in light mode, night in dark.
 extension Color {
     static let skyTop = pair(0x5ea6d6, 0x1b2446)
     static let skyLow = pair(0xb4d9ea, 0x3b4876)

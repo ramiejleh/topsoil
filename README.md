@@ -1,42 +1,42 @@
-# Burrow
+# Topsoil
 
-A Mac window for [Mole](https://github.com/tw93/Mole), the `mo` cleanup tool. Needs `brew install mole`.
+A free Mac app that shows what fills your disk and clears what you don't need. It is a window for
+[Mole](https://github.com/tw93/Mole), the open source `mo` cleanup tool, so you never have to open a terminal.
 
-    scripts/install.sh     # build, sign and install /Applications/Burrow.app
-    swift test             # parser and list checks, plus read-only checks against the installed Mole
+![Topsoil's home page: the disk drawn as layers of ground](docs/home-dark.png)
 
-## Simple and advanced
-Both have every tool. Simple (`SimplePages.swift`), which Burrow starts with, uses plain words and never a terminal.
-- Project files, installers and Intel code are one page to pick from (`PickPage`), the same in both. Mole scans once and
-  then waits at its own list in a windowless terminal (`Chooser.swift`). The user's choice is ticked in that same list, so
-  there is no second scan. Burrow reads every row back, and checks the number in Mole's last question before it answers.
-  If anything differs it stops and nothing is removed. Mole itself checks that each item is unchanged since the scan.
-- The simple clean only takes what is plainly a cache, a log or temporary (`Owner.isClearlyCache`). Everything else Mole
-  would delete, and the Trash unless ticked, goes on Mole's own keep list for the length of the clean (`KeepList.swift`).
-  The user's list is put back afterwards, or at the next start if Burrow was stopped halfway. It does not clean system caches.
-- An uninstall runs in a terminal out of sight. Burrow answers Mole's one question after the user said yes, and shows the
-  terminal only when the admin password is needed.
-- Settings, "Show advanced options" adds the terminal, Mole's own texts, single files, and options that need some knowledge.
+## Install
+1. Download the `.dmg` from the [latest release](https://github.com/ramiejleh/topsoil/releases/latest) and drag Topsoil to Applications.
+2. Open it. If Mole is not on your Mac yet, press **Install Mole**. Topsoil uses Homebrew if you have it, and
+   Mole's own install script if you don't.
 
-## How it works
-- Reading and previews run `mo` in the background (`Mole.swift`) and are shown as lists (`DryRun.swift`).
-- In advanced mode, clean, tune-up and uninstall run in the terminal panel (`TerminalPanel.swift`), so Mole asks its
-  own questions and takes the admin password itself. The button stays off until those exact options
-  have been previewed.
-- Burrow never deletes your files itself. It edits Mole's lists (protected paths and project folders)
-  and clears Mole's week-old size measurements, so "Scan Again" really measures again.
-- Mole's text can change between versions. "Mole's text" on every preview shows the original.
+Needs macOS 26 or newer. The app is signed and notarized by Apple. It is built for Apple silicon and Intel, but has not been tried on an Intel Mac.
+To let it look in protected folders, turn on Full Disk Access for Topsoil; its Settings page takes you there.
 
-## How it looks
-Burrow is drawn as a piece of ground (`Theme.swift`): sky above, earth below, day in light mode and night in dark.
-Home (`HomePage.swift`) is a cut through the disk. Free space is the sky, and each layer is as thick as it is big.
-Every owner keeps its colour on every page; the colours are checked for colour-blind readers.
-The mole (`MoleFigure.swift`) is calm, digging or happy. The app icon is made from the same file.
+## What it does
+- **Clean**: temporary files, old project files, installers, and Intel code that your Mac never uses.
+- **Apps**: uninstalls an app together with what it left around.
+- **Disk**: a map of what takes up space, and whose it is.
+- **Health**: how your Mac is doing, and a tune-up.
+- **History**: what was removed, and when.
 
-## Checking it
-These work in debug builds only (`swift build`), not in the installed app.
-`BURROW_SNAPSHOT=<folder>` makes the app draw its pages to PNG files and quit. `BURROW_LAYOUT=1` checks that the
-terminal always fits the window, and `BURROW_CLICKS="192,26"` clicks points and prints the page each one led to.
-`BURROW_STALLS=<a clean-list.txt>` walks through the app with that scan loaded and prints how long the window froze at each step.
-`BURROW_STORY=<folder>` walks through simple mode, from scan to uninstall, and draws each step. It needs a stand-in for Mole:
-set `BURROW_MO` to a copy of `scripts/pretend-mo` that has Mole's `lib/core/base.sh` beside it, and `BURROW_CONFIG` to an empty folder.
+It starts simple. "Show advanced options" in Settings adds Mole's own terminal, every single file, and finer choices.
+
+## Is it safe?
+Looking never deletes anything, and nothing goes until you say so. Topsoil does not delete your files itself: Mole does, with its own
+safety rules. The simple clean only takes what is plainly a cache, a log or temporary. Cleaned files are gone for good;
+most uninstalled apps go to the Trash. Files you want left alone go on the Protected list.
+
+Topsoil has no accounts, no ads and no tracking.
+
+## Topsoil and Mole
+Topsoil is an independent project. It is not made, endorsed or supported by the people behind Mole, and "Mole" is their trademark.
+It runs the `mo` command you install and contains none of Mole's code. All the credit for the cleaning goes to
+[tw93 and Mole's contributors](https://github.com/tw93/Mole). They also sell their own [Mole app for Mac](https://mole.fit), and
+buying it is a good way to support their work.
+
+## Helping out
+See [CONTRIBUTING.md](CONTRIBUTING.md) for building it and how it works, and [SECURITY.md](SECURITY.md) for reporting a vulnerability.
+
+## License
+[GPL-3.0](LICENSE). The terminal inside is [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm), under the MIT license.

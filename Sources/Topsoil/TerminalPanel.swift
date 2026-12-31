@@ -1,9 +1,9 @@
 import SwiftUI
 import SwiftTerm
-import BurrowKit
+import TopsoilKit
 
 /// One `mo` command in a real terminal. Mole's own questions, and the admin password, are
-/// answered there; Burrow never sees the password.
+/// answered there; Topsoil never sees the password.
 @MainActor @Observable final class TerminalRun: Identifiable {
     let id = UUID()
     let title: String

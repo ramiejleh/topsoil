@@ -1,5 +1,5 @@
 import SwiftUI
-import BurrowKit
+import TopsoilKit
 
 /// The disk as a cut through the ground. Free space is the sky, and every layer below is as thick as it is big.
 struct HomePage: View {
@@ -134,23 +134,14 @@ struct HomePage: View {
         .allowsHitTesting(false).accessibilityHidden(true)
     }
 
-    // MARK: Burrow
+    // MARK: The room
 
     private func burrow(_ horizon: CGFloat, _ size: CGSize) -> some View {
         let wide = 372.0, room = CGRect(x: size.width - wide - 28, y: horizon + 74, width: wide, height: 0)
         let hole = CGPoint(x: room.minX + 84, y: horizon + Ground.hill(room.minX + 84, in: size.width, 14))
         return ZStack(alignment: .topLeading) {
             if model.digging { Dirt().frame(width: 280, height: 130).offset(x: hole.x - 140, y: hole.y - 124).allowsHitTesting(false).accessibilityHidden(true) }
-            // Open at the grass, so nothing of the tunnel shows in the sky.
-            Path { p in
-                p.move(to: CGPoint(x: hole.x, y: hole.y - 30))
-                p.addLine(to: CGPoint(x: hole.x, y: hole.y + 8))
-                p.addCurve(to: CGPoint(x: room.minX + 150, y: room.minY + 40), control1: CGPoint(x: hole.x, y: hole.y + 50), control2: CGPoint(x: room.minX + 140, y: hole.y + 40))
-            }
-            .stroke(Color.hollow, style: StrokeStyle(lineWidth: 62, lineCap: .butt))
-            .clipShape(Ground(top: horizon))
-            .allowsHitTesting(false)
-            MoleFigure(mood: model.digging ? .digging : model.chore?.happy == true ? .happy : .calm, width: 156).offset(x: hole.x - 78, y: hole.y - 126)
+            MoleFigure(mood: model.digging ? .digging : model.chore?.happy == true ? .happy : .calm, width: 156, earth: Owner.apps.color, mound: .radians(atan2(Ground.hill(hole.x + 100, in: size.width, 14) - Ground.hill(hole.x - 100, in: size.width, 14), 200))).offset(x: hole.x - 78, y: hole.y - 126)
             Group { if model.advanced { Finds() } else { JunkCard(home: true) } }.frame(width: wide).background(Color.hollow, in: RoundedRectangle(cornerRadius: 34)).offset(x: room.minX, y: room.minY)
         }
     }

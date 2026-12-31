@@ -1,5 +1,5 @@
 // Draws the app icon: the app's own mole looking out of its burrow.
-// swiftc -parse-as-library scripts/make-icon.swift Sources/Burrow/MoleFigure.swift, then run it with <out.iconset>
+// swiftc -parse-as-library scripts/make-icon.swift Sources/Topsoil/MoleFigure.swift, then run it with <out.iconset>
 import SwiftUI
 
 struct Icon: View {

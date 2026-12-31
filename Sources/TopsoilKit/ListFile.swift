@@ -10,7 +10,7 @@ public struct ListFile: Sendable {
     /// Debug builds can try a clean with a stand-in for Mole and its settings.
     static let folder: URL = {
         #if DEBUG
-        if let f = ProcessInfo.processInfo.environment["BURROW_CONFIG"] { return URL(fileURLWithPath: f) }
+        if let f = ProcessInfo.processInfo.environment["TOPSOIL_CONFIG"] { return URL(fileURLWithPath: f) }
         #endif
         return realFolder
     }()

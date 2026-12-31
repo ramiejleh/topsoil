@@ -1,7 +1,7 @@
 import Foundation
 
 /// Lends Mole a longer list of things to leave alone, for the length of one clean. Afterwards the
-/// user's own list is back as it was. If Burrow stops halfway, too much is kept, never too little,
+/// user's own list is back as it was. If Topsoil stops halfway, too much is kept, never too little,
 /// and the next start puts the list back.
 public struct KeepList: Sendable {
     let list: ListFile
@@ -11,7 +11,7 @@ public struct KeepList: Sendable {
 
     init(list: ListFile, note: URL, defaults: @escaping @Sendable () throws -> [String]) { self.list = list; self.note = note; self.defaults = defaults }
     public static let clean = KeepList(list: .clean, note: ListFile.folder == ListFile.realFolder
-        ? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support/Burrow/lent-list.json")
+        ? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support/Topsoil/lent-list.json")
         : ListFile.folder.appendingPathComponent("lent-list.json"), defaults: { try Mole.defaultKeeps() })
 
     /// Places that hold more than caches. Mole passes them over while their app is open, so a scan may not
@@ -47,7 +47,7 @@ public struct KeepList: Sendable {
         var p = path
         while ListFile.refusal(p, pattern: true) != nil {
             p = (p as NSString).deletingLastPathComponent
-            if p.isEmpty || p == "/" { throw MoleError("Burrow could not make sure that \(path) is kept, so nothing was cleaned.") }
+            if p.isEmpty || p == "/" { throw MoleError("Topsoil could not make sure that \(path) is kept, so nothing was cleaned.") }
         }
         return p
     }

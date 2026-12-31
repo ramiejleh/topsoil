@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Burrow's mole: velvet fur, a big pink nose, digging hands and a miner's helmet. It looks out of its hole.
+/// Topsoil's mole: velvet fur, a big pink nose, digging hands and a miner's helmet. It looks out of its hole.
 /// Drawn in a box of 200 by 190 and scaled from there. The app icon is made from this file too, so it stands alone.
 struct MoleFigure: View {
     enum Mood { case calm, digging, happy }
@@ -8,6 +8,8 @@ struct MoleFigure: View {
     var width: CGFloat = 200
     var earth = Color(red: 0.86, green: 0.53, blue: 0.20)
     var hole = true
+    /// Behind a solid heap that grows out of the ground, for a place where the ground is drawn. The ground is at y 161, and slopes this much.
+    var mound: Angle?
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var blink = false
     @State private var sniff = false
@@ -47,7 +49,7 @@ struct MoleFigure: View {
     private func figure(_ t: Double) -> some View {
         let happy = now == .happy, up: CGFloat = happy ? -8 : 0
         return ZStack {
-            if hole { Ellipse().fill(Self.rgb(0x2b2019)).frame(width: 176, height: 46).position(x: 100, y: 156) }
+            if hole, mound == nil { Ellipse().fill(Self.rgb(0x2b2019)).frame(width: 176, height: 46).position(x: 100, y: 156) }
             ZStack {
                 if happy {
                     ForEach([-1.0, 1], id: \.self) { side in
@@ -62,7 +64,7 @@ struct MoleFigure: View {
             .offset(y: up + (t == 0 ? 0 : abs(cos(t)) * -5))
             // The front of the hole hides the rest of it.
             .mask { Rectangle().frame(width: 200, height: 260).position(x: 100, y: 34) }
-            if hole { rim }
+            if let mound { heap.rotationEffect(mound, anchor: UnitPoint(x: 0.5, y: 161.0 / 190)) } else if hole { rim }
             paw(-1, t, happy)
             paw(1, t, happy)
         }
@@ -159,6 +161,23 @@ struct MoleFigure: View {
             }
             .fill(LinearGradient(colors: [earth, Color(red: 0.76, green: 0.45, blue: 0.15)], startPoint: .top, endPoint: .bottom))
             ForEach(Array([(30.0, 172.0, 9.0), (74, 179, 7), (124, 176, 10), (166, 172, 8), (100, 186, 6)].enumerated()), id: \.offset) { _, s in
+                Ellipse().fill(.black.opacity(0.14)).frame(width: s.2, height: s.2 * 0.7).position(x: s.0, y: s.1)
+            }
+        }
+    }
+
+    /// The same earth as the ground, so it has no edge at the bottom.
+    private var heap: some View {
+        let top = Path { p in
+            p.move(to: CGPoint(x: -36, y: 171))
+            p.addCurve(to: CGPoint(x: 50, y: 147), control1: CGPoint(x: -4, y: 169), control2: CGPoint(x: 8, y: 148))
+            p.addCurve(to: CGPoint(x: 150, y: 147), control1: CGPoint(x: 82, y: 145), control2: CGPoint(x: 118, y: 145))
+            p.addCurve(to: CGPoint(x: 236, y: 171), control1: CGPoint(x: 192, y: 148), control2: CGPoint(x: 204, y: 169))
+        }
+        return ZStack {
+            Path { p in p.addPath(top); p.addQuadCurve(to: CGPoint(x: -36, y: 171), control: CGPoint(x: 100, y: 196)) }.fill(earth)
+            top.stroke(Self.rgb(0x2b2019).opacity(0.22), lineWidth: 1.9)
+            ForEach(Array([(14.0, 164.0, 8.0), (78, 160, 7), (118, 166, 10), (184, 163, 9)].enumerated()), id: \.offset) { _, s in
                 Ellipse().fill(.black.opacity(0.14)).frame(width: s.2, height: s.2 * 0.7).position(x: s.0, y: s.1)
             }
         }

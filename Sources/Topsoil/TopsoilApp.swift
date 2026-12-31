@@ -1,13 +1,13 @@
 import SwiftUI
-import BurrowKit
+import TopsoilKit
 
 @main
-struct BurrowApp: App {
+struct TopsoilApp: App {
     @NSApplicationDelegateAdaptor(Delegate.self) private var delegate
     @State private var model = AppModel()
 
     var body: some Scene {
-        Window("Burrow", id: "main") {
+        Window("Topsoil", id: "main") {
             RootView().environment(model).tint(.grass)
                 .frame(minWidth: 960, minHeight: 660)
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.checkAccess() }
@@ -73,8 +73,8 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if Mole.path == nil {
-                Message("Mole is not installed", "Run \"brew install mole\" in Terminal, then open Burrow again.").background(Color.surface)
+            if !model.hasMole {
+                InstallPage()
             } else {
                 VStack(spacing: 0) {
                     // No minimum, so a tall page cannot push the terminal out of the window.
@@ -88,9 +88,11 @@ struct RootView: View {
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .toolbar {
-            ToolbarItem(placement: .navigation) { tabs(Page.places) }.sharedBackgroundVisibility(.hidden)
-            ToolbarSpacer(.flexible)
-            ToolbarItem(placement: .primaryAction) { tabs(Page.aside) }.sharedBackgroundVisibility(.hidden)
+            if model.hasMole {
+                ToolbarItem(placement: .navigation) { tabs(Page.places) }.sharedBackgroundVisibility(.hidden)
+                ToolbarSpacer(.flexible)
+                ToolbarItem(placement: .primaryAction) { tabs(Page.aside) }.sharedBackgroundVisibility(.hidden)
+            }
         }
         .alert("That did not work", isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) {
             Button("OK") {}

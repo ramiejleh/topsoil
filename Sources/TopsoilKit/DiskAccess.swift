@@ -1,6 +1,6 @@
 import Foundation
 
-/// Whether macOS lets Burrow, and so the Mole commands it starts, read protected folders.
+/// Whether macOS lets Topsoil, and so the Mole commands it starts, read protected folders.
 /// macOS has no question for this, so a few folders it always protects are tried. Trying does not prompt.
 public enum DiskAccess: Sendable {
     case on, off, unknown

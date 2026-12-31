@@ -383,10 +383,12 @@ import Testing
             p.waitUntilExit()
             return (text, p.terminationStatus)
         }
+        let (refused, stopped) = try run(Mole.installCommand(brew: nil, sha256: String(repeating: "0", count: 64)))
+        #expect(stopped != 0 && refused.contains("was not run") && !FileManager.default.fileExists(atPath: home.path + "/.local"), "\(refused)")
         let (said, code) = try run(Mole.installCommand(brew: nil))
         #expect(code == 0, "\(said)")
         let (version, works) = try run([home.path + "/.local/bin/mo", "--version"])
-        #expect(works == 0 && version.contains("Mole version"), "\(version)")
+        #expect(works == 0 && version.contains("Mole version \(Mole.script.version)"), "\(version)")
         print(said, version)
     }
 }

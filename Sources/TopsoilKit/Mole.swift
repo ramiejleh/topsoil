@@ -65,17 +65,23 @@ public enum Mole {
         ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"].first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
-    /// The two ways Mole itself documents. Its script gets a folder of the user's own, so no password is needed,
-    /// and it checks what it downloads. It is saved before it runs, so half a download is never run.
-    public static func installCommand(brew: String?) -> [String] {
+    /// Mole's install script of one release, by commit and checksum, so a later change to it on GitHub is never run.
+    /// To move to a newer Mole, read its script first, then change all three together.
+    static let script = (version: "1.78.0", commit: "4dd5c5a7cd04e9e3d9f1d7a4c912fc546a0b938b", sha256: "90a398173526aeadc640639b4a84405c3906e719ab6fa9de7ea4cc6d001ee6c3")
+
+    /// The two ways Mole itself documents. Its script gets a folder of the user's own, so no password is needed.
+    public static func installCommand(brew: String?) -> [String] { installCommand(brew: brew, sha256: script.sha256) }
+
+    static func installCommand(brew: String?, sha256: String) -> [String] {
         if let brew { return [brew, "install", "mole"] }
         return ["/bin/bash", "-c", """
             set -euo pipefail
             script="$(mktemp "${TMPDIR:-/tmp}/topsoil-mole.XXXXXX")"
             trap 'rm -f "$script"' EXIT
-            curl -fsSL --connect-timeout 10 --max-time 60 https://raw.githubusercontent.com/tw93/Mole/main/install.sh -o "$script"
+            curl -fsSL --connect-timeout 10 --max-time 60 https://raw.githubusercontent.com/tw93/Mole/\(script.commit)/install.sh -o "$script"
+            echo "\(sha256)  $script" | /usr/bin/shasum -a 256 -c - > /dev/null || { echo "Mole's install script is not the one Topsoil knows, so it was not run." >&2; exit 1; }
             mkdir -p "$HOME/.local/bin"
-            /bin/bash "$script" --prefix "$HOME/.local/bin"
+            /bin/bash "$script" --prefix "$HOME/.local/bin" \(script.version)
             """]
     }
 

@@ -15,7 +15,7 @@ notarize() {
   echo "$answer"
   grep -q "status: Accepted" <<< "$answer"
 }
-APP=build/Topsoil.app
+APP="build/$(cat VERSION)/Topsoil.app"
 DMG="build/Topsoil-$(cat VERSION).dmg"
 scripts/install.sh --release
 codesign --verify --deep --strict "$APP"

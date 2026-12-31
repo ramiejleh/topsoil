@@ -10,6 +10,11 @@ ARGS=(-c release)
 swift build "${ARGS[@]}"
 BIN="$(swift build "${ARGS[@]}" --show-bin-path)"
 APP="$HERE/build/Topsoil.app"
+# macOS protects a notarized app from changes once it was opened, so every release is put together in a folder of its own.
+if [[ "${1:-}" == "--release" ]]; then
+  APP="$HERE/build/$(cat VERSION)/Topsoil.app"
+  [[ ! -e "$APP" ]] || { echo "$APP is already there. Move it to the Trash to build it again." >&2; exit 1; }
+fi
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/Topsoil" "$APP/Contents/MacOS/Topsoil"
 if [[ ! -f build/Topsoil.icns || scripts/make-icon.swift -nt build/Topsoil.icns || Sources/Topsoil/MoleFigure.swift -nt build/Topsoil.icns ]]; then

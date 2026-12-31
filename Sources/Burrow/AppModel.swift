@@ -186,6 +186,10 @@ import BurrowKit
         choosers.values.forEach { $0.reset() }
         looking = false
     }
+    /// Scans from before a change to the keep list no longer count.
+    func protectionChanged() {
+        for (tool, c) in choosers where chore?.kind != .pick(tool) || chore?.working != true { c.reset() }
+    }
     func find(_ tool: String) { chooser(tool).scan(tool == "purge" && advanced && UserDefaults.standard.bool(forKey: "includeEmpty") ? ["--include-empty"] : []) }
 
     enum Look: Equatable { case idle, working(Int64), done(Int64), failed }
@@ -265,6 +269,7 @@ import BurrowKit
         if tools.contains(args.first ?? ""), !args.contains("--dry-run") {
             disk = [:]
             jobs.values.filter { !$0.working }.forEach { $0.reset() }
+            if args.contains("--whitelist") { protectionChanged() }
             // Lists that this run can have changed.
             for tool in ["uninstall": ["slim"], "clean": [], "optimize": []][args[0]] ?? [args[0]] { choosers[tool]?.reset() }
         }

@@ -108,7 +108,7 @@ import BurrowKit
             model.page = page
             await wait(20) { !list.working }
             if case .ready = list.state {} else { print(tool, "not ready:", list.state); continue }
-            print(tool, "found", list.picks.count, "ticked", list.chosen.count, list.picks.first.map { "\($0.name) / \($0.detail) / \($0.bytes ?? -1)" } ?? "")
+            print(tool, "found", list.picks.count, "ticked", list.chosen.count, "cloud ticked", list.picks.contains { $0.cloud && list.chosen.contains($0.id) }, list.picks.first.map { "\($0.name) / \($0.detail) / \($0.bytes ?? -1)" } ?? "")
             list.chosen = wanted
             await shot("5 \(tool)")
             let from = ContinuousClock.now
@@ -117,6 +117,16 @@ import BurrowKit
             print(tool, "->", model.chore.map { "\($0.state)" } ?? "none", from.duration(to: .now))
             model.chore = nil
         }
+        // Something protected while a list waits must stop that list.
+        let list = model.chooser("purge")
+        model.find("purge")
+        await list.finished()
+        try? ListFile.protect("/tmp/burrow-example")
+        list.chosen = [0]
+        model.take("purge", "Working", after: "After.")
+        await wait(20) { model.chore?.working == false }
+        print("purge after protecting ->", model.chore.map { "\($0.state)" } ?? "none")
+        model.chore = nil
         model.page = .clean
         model.findJunk()
         await wait { !model.job("clean").working }

@@ -274,7 +274,7 @@ struct PickPage: View {
                         .confirmationDialog("\(verb) \(count(list.chosen.count))?", isPresented: $asking) {
                             Button(verb, role: tool == .slim ? nil : .destructive) { model.take(tool.rawValue, working, after: after) }
                             Button("Cancel", role: .cancel) {}
-                        } message: { Text(warning) }
+                        } message: { Text(warning + cloud(list)) }
                 default: EmptyView()
                 }
             }
@@ -371,6 +371,11 @@ struct PickPage: View {
     private func count(_ n: Int, found: Bool = false) -> String {
         let (one, many) = switch tool { case .purge: ("folder", "folders"); case .installer: ("installer", "installers"); case .slim: ("app", "apps") }
         return "\(n) \(n == 1 ? one : many)" + (found && tool == .slim ? " with Intel code" : "")
+    }
+
+    private func cloud(_ list: Chooser) -> String {
+        let names = list.picks.filter { $0.cloud && list.chosen.contains($0.id) }.map(\.name)
+        return names.isEmpty ? "" : "\n\n\(names.prefix(3).formatted(.list(type: .and)))\(names.count > 3 ? " and \(names.count - 3) more" : "") \(names.count == 1 ? "is" : "are") in a cloud folder, so this also deletes \(names.count == 1 ? "it" : "them") from your other devices."
     }
 
     // MARK: Words

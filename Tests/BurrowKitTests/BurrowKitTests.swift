@@ -334,6 +334,10 @@ import Testing
         #expect(p.map(\.name) == ["old site", "old site", "game"] && p[0].bytes == 1_200_000_000 && p[1].bytes == nil)
         #expect(p[0].detail == "~/code/old site, node_modules, not used for 4 months")
     }
+    @Test func knowsCloudFolders() {
+        let p = Pick(id: 0, row: "─ [cloud] ~/Dropbox/site      12MB | node_modules | 1y", ticked: true)
+        #expect(p.cloud && p.name == "site" && p.detail == "~/Dropbox/site, node_modules, not used for 1 year, in a cloud folder" && p.bytes == 12_000_000)
+    }
     @Test func aHalfDrawnListIsNoList() {
         #expect(ChooserScreen(Array(purge.prefix(4))) == nil)
         #expect(ChooserScreen(["Scanning apps..."]) == nil)

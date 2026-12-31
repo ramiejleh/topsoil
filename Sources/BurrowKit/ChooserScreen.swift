@@ -49,6 +49,8 @@ public struct Pick: Identifiable, Equatable, Sendable {
     public let bytes: Int64?
     /// Mole's own advice: it leaves what was used lately unticked.
     public let ticked: Bool
+    /// In a synced folder, so deleting it here deletes it on other devices too.
+    public let cloud: Bool
 
     public init(id: Int, row: String, ticked: Bool) {
         self.id = id
@@ -58,12 +60,14 @@ public struct Pick: Identifiable, Equatable, Sendable {
         var first = parts.removeFirst()
         let project = ["─ ", "├ ", "┌ ", "└ "].contains { first.hasPrefix($0) }
         if project { first = String(first.dropFirst(2)) }
+        cloud = first.hasPrefix("[cloud]")
+        if cloud { first = first.dropFirst(7).trimmingCharacters(in: .whitespaces) }
         let words = first.split(separator: " ")
         let size = words.last.map(String.init) ?? ""
         bytes = Size.bytes(size)
         if words.count > 1, bytes != nil || size == "unknown" { first = first.dropLast(size.count).trimmingCharacters(in: .whitespaces) }
         name = project ? (first as NSString).lastPathComponent : first
-        detail = ((project ? [first] : []) + parts.compactMap(Self.age)).joined(separator: ", ")
+        detail = ((project ? [first] : []) + parts.compactMap(Self.age) + (cloud ? ["in a cloud folder"] : [])).joined(separator: ", ")
     }
 
     /// Mole's short ages, such as 4mo, in words. An unknown age says nothing.

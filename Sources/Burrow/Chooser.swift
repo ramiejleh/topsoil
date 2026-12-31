@@ -15,12 +15,15 @@ import BurrowKit
     @ObservationIgnored private var code: Int32?
     @ObservationIgnored private var id = UUID()
     @ObservationIgnored private var at = 0
+    /// The keep list as Mole read it. It reads it once, before the scan.
+    @ObservationIgnored private var kept: String?
+    private var keeps: String? { try? String(contentsOf: ListFile.clean.url, encoding: .utf8) }
     @ObservationIgnored private var task: Task<Void, Never>?
 
     init(_ tool: String) { self.tool = tool }
     var working: Bool { if case .scanning = state { true } else { false } }
     /// What Mole advises to take, or everything where it gives no advice.
-    var bytes: Int64 { picks.reduce(0) { $0 + (tool != "purge" || $1.ticked ? $1.bytes ?? 0 : 0) } }
+    var bytes: Int64 { picks.reduce(0) { $0 + (tool != "purge" || $1.ticked && !$1.cloud ? $1.bytes ?? 0 : 0) } }
     func finished() async { await task?.value }
 
     func reset() {
@@ -47,6 +50,7 @@ import BurrowKit
             id = mine
             let t = HeadlessTerminal(queue: .main, options: options) { [weak self] c in MainActor.assumeIsolated { if let self, self.id == mine { self.code = c ?? -1 } } }
             term = t
+            kept = keeps
             t.process.startProcess(executable: mo, args: [tool] + more, environment: env.map { "\($0.key)=\($0.value)" }, currentDirectory: NSHomeDirectory())
             do {
                 while screen == nil {
@@ -58,7 +62,7 @@ import BurrowKit
                     return
                 }
                 try await read()
-                chosen = Set(picks.filter(\.ticked).map(\.id))
+                chosen = Set(picks.filter { $0.ticked && !$0.cloud }.map(\.id))
                 state = .ready
             } catch {
                 if Task.isCancelled { return }
@@ -73,6 +77,7 @@ import BurrowKit
         defer { close(); picks = []; chosen = []; state = .idle }
         do {
             guard !wanted.isEmpty else { throw lost }
+            guard keeps == kept else { throw MoleError("What is protected changed after this scan, so Burrow stopped. Nothing was removed. Look again first.") }
             for i in picks.indices {
                 if picks[i].ticked == wanted.contains(i) { continue }
                 try await move(to: i)
@@ -84,6 +89,8 @@ import BurrowKit
             }
             try await press("\r") { ChooserScreen.asks($0) != nil }
             guard ChooserScreen.asks(text) == wanted.count else { throw lost }
+            // The user was only told about cloud folders that Burrow knew of.
+            guard !text.contains("Cloud-synced") || picks.contains(where: { $0.cloud && wanted.contains($0.id) }) else { throw lost }
             // Mole throws away keys pressed before it listens.
             try await Task.sleep(for: .milliseconds(400))
             try await press("\r") { _ in ChooserScreen.asks(self.text) == nil }

@@ -265,7 +265,7 @@ struct CandidateList: View {
                             Spacer()
                             Text(Size.text(c.size)).monospacedDigit().foregroundStyle(Color.inkSoft)
                             if kept.contains(c.path) { Text("Protected").foregroundStyle(Color.inkSoft) } else {
-                                Button("Protect") { model.attempt { try ListFile.protect(c.path); kept.insert(c.path); job.stale = true } }
+                                Button("Protect") { model.attempt { try ListFile.protect(c.path); kept.insert(c.path); job.stale = true; model.protectionChanged() } }
                             }
                         }
                         .frame(height: 38)

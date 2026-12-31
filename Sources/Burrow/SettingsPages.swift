@@ -5,14 +5,14 @@ struct ProtectedPage: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        PageLayout(about: model.advanced ? "What Mole must leave alone. Mole's built-in safety rules always apply on top of these lists." : "Files and folders you add here are never cleaned.") {
+        PageLayout(about: model.advanced ? "What Mole must leave alone. Mole's built-in safety rules always apply on top of these lists. Installers do not follow them." : "Files and folders you add here are never cleaned. Only installers you pick yourself still go.") {
             if model.advanced {
                 Button("Edit Clean List…") { model.open("Protected from Clean", ["clean", "--whitelist"]) }
                 Button("Edit Tune-up List…") { model.open("Skipped by Tune-up", ["optimize", "--whitelist"]) }
             }
         } options: {} content: {
             HStack(spacing: 0) {
-                PathListView(title: "Never cleaned", file: .clean, empty: model.advanced ? "Mole's defaults are in use." : "Nothing added. Burrow already leaves alone what it isn't sure about.") { model.job("clean").reset() }
+                PathListView(title: "Never cleaned", file: .clean, empty: model.advanced ? "Mole's defaults are in use." : "Nothing added. Burrow already leaves alone what it isn't sure about.") { model.job("clean").reset(); model.protectionChanged() }
                 if model.advanced {
                     Color.line.frame(width: 1)
                     PathListView(title: "Skipped by Tune-up", file: .optimize, canAdd: false, empty: "Every task runs.") { model.job("optimize").reset() }

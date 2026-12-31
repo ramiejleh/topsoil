@@ -49,13 +49,14 @@ LIST
     else
       source "$L/clean/project.sh"; set +eu
       cats=(); PURGE_CATEGORY_PROJECT_PATHS_ARRAY=(); PURGE_CATEGORY_PROJECT_IDS_ARRAY=(); PURGE_CATEGORY_FULL_PATHS_ARRAY=(); PURGE_CATEGORY_SIZE_UNKNOWN_FLAGS_ARRAY=(); s=""; r=""; a=""
-      for i in $(seq 1 63); do cats+=(node_modules); PURGE_CATEGORY_PROJECT_PATHS_ARRAY+=("~/code/project $i"); PURGE_CATEGORY_PROJECT_IDS_ARRAY+=("$i"); PURGE_CATEGORY_FULL_PATHS_ARRAY+=("~/code/project $i/node_modules"); PURGE_CATEGORY_SIZE_UNKNOWN_FLAGS_ARRAY+=(false)
+      for i in $(seq 1 63); do cats+=(node_modules); p="~/code/project $i"; [[ $i == 31 ]] && p="[cloud] ~/Dropbox/project 31"; PURGE_CATEGORY_PROJECT_PATHS_ARRAY+=("$p"); PURGE_CATEGORY_PROJECT_IDS_ARRAY+=("$i"); PURGE_CATEGORY_FULL_PATHS_ARRAY+=("~/code/project $i/node_modules"); PURGE_CATEGORY_SIZE_UNKNOWN_FLAGS_ARRAY+=(false)
         s+="$((90000 - i * 1000)),"; a+="4mo,"; [[ $i -gt 55 ]] && r+="true," || r+="false,"; done
       export PURGE_CATEGORY_SIZES="${s%,}" PURGE_RECENT_CATEGORIES="${r%,}" PURGE_AGE_LABELS="${a%,}"
       select_purge_categories "${cats[@]}" || exit 0
       R="$PURGE_SELECTION_RESULT"; W=Remove; N=artifacts
     fi
     echo "$1 $R" >> "$C/chosen.txt"; n=$(tr ',' '\n' <<< "$R" | wc -l | tr -d ' ')
+    [[ "$1" == purge && ",$R," == *,30,* ]] && printf '\nCloud-synced artifacts may also be removed from other devices.\n'
     printf '\n➤ %s %s %s, 123MB  Enter confirm, ESC cancel: ' "$W" "$n" "$N"; while read -r -s -n1 -t 1 _; do :; done
     IFS= read -r -s -n1 key; [[ -z "$key" ]] || { echo; echo cancelled; exit 0; }
     echo; sleep 1; echo "Estimated space freed: 123MB | Items: $n" ;;

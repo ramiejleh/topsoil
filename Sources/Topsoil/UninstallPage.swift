@@ -59,7 +59,8 @@ struct UninstallPage: View {
                 }
             } }
         }
-        .task(id: model.changes) { await model.readApps(); picked.formIntersection(model.apps.map(\.id)) }
+        .task(id: model.changes) { await model.readApps() }
+        .onChange(of: model.apps) { picked.formIntersection(model.apps.map(\.id)) }
     }
 
     private func row(_ a: InstalledApp) -> some View {

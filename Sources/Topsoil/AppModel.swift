@@ -264,8 +264,11 @@ import TopsoilKit
         guard !readingApps else { return }
         readingApps = true
         defer { readingApps = false }
-        do { apps = try await Mole.json([InstalledApp].self, ["uninstall", "--list"]) } catch is CancellationError {} catch { problem = error.localizedDescription }
+        do { apps = Self.here(try await Mole.json([InstalledApp].self, ["uninstall", "--list"])) } catch is CancellationError {} catch { problem = error.localizedDescription }
     }
+
+    /// Reading the list takes long, so an app can be gone by the time it is there.
+    private static func here(_ apps: [InstalledApp]) -> [InstalledApp] { apps.filter { FileManager.default.fileExists(atPath: $0.path) } }
 
     /// Everything that can change the Mac goes through here, into the visible terminal.
     func open(_ title: String, _ args: [String]) {
@@ -284,6 +287,8 @@ import TopsoilKit
     }
 
     private func ended(_ args: [String]) {
+        // Removed apps go from the list at once. Measuring the rest again takes much longer.
+        if args.first == "uninstall" { apps = Self.here(apps) }
         changes += 1
         // Old previews no longer hold once something was really removed.
         if args.first == "analyze" { disk = [:] }

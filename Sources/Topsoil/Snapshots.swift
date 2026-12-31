@@ -180,6 +180,7 @@ import TopsoilKit
             await shot("9 \(name)", 1)
             await wait(8) { model.chore?.working == false || model.run?.hidden == false }
             print("uninstall \(name):", model.chore.map { "\($0.state)" } ?? "none", "terminal shown:", model.run.map { !$0.hidden } ?? false)
+            if name == "Pretend" { print("Pretend still offered:", model.apps.contains { $0.name == name }, "apps:", model.apps.count) }
             await shot("10 \(name)")
             model.run?.stop()
             await wait(5) { model.chore?.working == false }

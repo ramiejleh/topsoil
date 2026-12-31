@@ -24,6 +24,10 @@ LIST
     cp "$C/whitelist" "$C/list-during-clean.txt" 2> /dev/null
     sections; echo "====="; echo "Removed: 2.65GB · 3 items"; echo "=====" ;;
   "optimize") echo "➤ Finder Cache Refresh"; sleep 1; echo "  ✓ Done"; echo "====="; echo "Applied 3 optimizations"; echo "=====" ;;
+  # The real list, with one app of its own that an uninstall takes away.
+  "uninstall --list")
+    [[ -e "$C/pretend-gone" ]] || mkdir -p "$C/Pretend.app"
+    "$REAL" uninstall --list | { [[ -d "$C/Pretend.app" ]] && sed "1s|\\[|[{\"name\":\"Pretend\",\"bundle_id\":\"com.example.pretend\",\"source\":\"App\",\"uninstall_name\":\"Pretend\",\"path\":\"$C/Pretend.app\",\"size\":\"200MB\"},|" || cat; } ;;
   uninstall\ [A-Z]*)
     [[ -t 0 ]] || { echo "needs a terminal"; exit 1; }
     n=1; [[ "$2" == Wrong ]] && n=3
@@ -33,7 +37,7 @@ LIST
     IFS= read -r -s -n1 key
     [[ "$key" == $'\e' ]] && { echo; echo cancelled; exit 2; }
     [[ "$2" == Secret ]] && { printf '\nEnter your credentials:\nPassword:'; read -r -s _; }
-    printf '\nUninstalling...\n'; sleep 1; echo "Uninstall complete" ;;
+    printf '\nUninstalling...\n'; sleep 1; [[ "$2" == Pretend ]] && { touch "$C/pretend-gone"; rmdir "$C/Pretend.app"; }; echo "Uninstall complete" ;;
   # The real list and the real steps, but nothing is deleted.
   "installer") exec "$REAL" installer --dry-run ;;
   # Mole's own lists, filled with things that do not exist.

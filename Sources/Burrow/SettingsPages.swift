@@ -10,12 +10,12 @@ struct ProtectedPage: View {
             ? "What Mole must leave alone. Mole's built-in safety rules always apply on top of these lists."
             : "Mole is using its default protections. To add your own, save the defaults first: choose Edit Clean List, then press Return in the panel below.") {
             Button("Edit Clean List…") { model.open("Protected from Clean", ["clean", "--whitelist"]) }.modifier(PreviewButtons.Prominent(on: !hasList))
-            Button("Edit Optimize List…") { model.open("Skipped by Optimize", ["optimize", "--whitelist"]) }
-        } content: {
+            Button("Edit Tune-up List…") { model.open("Skipped by Tune-up", ["optimize", "--whitelist"]) }
+        } options: {} content: {
             HStack(spacing: 0) {
                 PathListView(title: "Never cleaned", file: .clean, empty: "Mole's defaults are in use.") { model.job("clean").reset() }
-                Divider()
-                PathListView(title: "Skipped by Optimize", file: .optimize, canAdd: false, empty: "Every task runs.") { model.job("optimize").reset() }
+                Color.line.frame(width: 1)
+                PathListView(title: "Skipped by Tune-up", file: .optimize, canAdd: false, empty: "Every task runs.") { model.job("optimize").reset() }
             }
         }
         .onChange(of: model.changes) { hasList = ListFile.clean.exists }
@@ -29,13 +29,14 @@ struct SettingsPage: View {
     @State private var removing = false
 
     var body: some View {
+        PageLayout(about: "Access, updates and Mole itself.") {} options: {} content: {
         Form {
             Section("Touch ID for admin access") {
                 LabeledContent(touchID) {
                     if touchID != "On" { Button("Turn On…") { model.open("Turn on Touch ID", ["touchid", "enable"]) } }
                     if touchID != "Off" { Button("Turn Off…") { model.open("Turn off Touch ID", ["touchid", "disable"]) } }
                 }
-                Text("Lets you approve admin access in a terminal with your fingerprint. This changes a system setting for every terminal command, not only Mole.").foregroundStyle(.secondary)
+                Text("Lets you approve admin access in a terminal with your fingerprint. This changes a system setting for every terminal command, not only Mole.").foregroundStyle(Color.inkSoft)
             }
             Section("Full Disk Access") {
                 LabeledContent(model.access == .on ? "On" : model.access == .off ? "Off" : "Unknown") {
@@ -43,7 +44,7 @@ struct SettingsPage: View {
                 }
                 Text(model.access == .on
                     ? "Mole can measure protected folders and empty the Trash."
-                    : "Lets Mole measure protected folders and empty the Trash. Turn on Burrow in the list, then quit Burrow and open it again.").foregroundStyle(.secondary)
+                    : "Lets Mole measure protected folders and empty the Trash. Turn on Burrow in the list, then quit Burrow and open it again.").foregroundStyle(Color.inkSoft)
             }
             Section("Terminal") {
                 LabeledContent("Tab completion for mo") {
@@ -74,7 +75,8 @@ struct SettingsPage: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.grouped).scrollContentBackground(.hidden)
+        }
         .disabled(model.run?.running == true)
         .task(id: model.changes) {
             let text = (try? await Mole.run(["touchid", "status"]))?.text ?? ""

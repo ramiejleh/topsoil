@@ -8,13 +8,21 @@ struct BurrowApp: App {
 
     var body: some Scene {
         Window("Burrow", id: "main") {
-            RootView().environment(model).tint(.moss)
+            RootView().environment(model).tint(.grass)
                 .frame(minWidth: 960, minHeight: 600)
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.checkAccess() }
                 .task { delegate.model = model; model.checkAccess(); await model.start(); await Snapshots.runIfAsked(model) }
         }
         .defaultSize(width: 1080, height: 740)
-        .commands { CommandGroup(replacing: .newItem) {} }
+        .commands {
+            CommandGroup(replacing: .newItem) {}
+            CommandGroup(replacing: .appSettings) { Button("Settings…") { model.page = .settings }.keyboardShortcut(",") }
+            CommandMenu("Go") {
+                ForEach(Array(Page.places.enumerated()), id: \.offset) { i, place in
+                    Button(place.0) { model.page = place.1[0] }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)")))
+                }
+            }
+        }
     }
 }
 
@@ -34,74 +42,69 @@ final class Delegate: NSObject, NSApplicationDelegate {
     }
 }
 
-extension Color {
-    static let moss = Color(nsColor: NSColor(name: nil) { a in
-        a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            ? NSColor(srgbRed: 0.38, green: 0.60, blue: 0.32, alpha: 1) : NSColor(srgbRed: 0.24, green: 0.44, blue: 0.20, alpha: 1)
-    })
-}
-
+/// Every page. Pages of one place are shown side by side as its title.
 enum Page: String, CaseIterable, Identifiable {
-    case health = "Health", disk = "Disk Usage", history = "History"
-    case clean = "Clean", uninstall = "Uninstall", purge = "Project Files", installers = "Installers", slim = "Intel Code", optimize = "Optimize"
-    case protected = "Protected", settings = "Mole Settings"
+    case home = "Home"
+    case clean = "Caches", purge = "Project files", installers = "Installers", slim = "Intel code"
+    case uninstall = "Apps"
+    case disk = "Disk"
+    case health = "Health", optimize = "Tune-up"
+    case history = "History"
+    case settings = "Settings", protected = "Protected"
     var id: String { rawValue }
-    var icon: String {
-        switch self {
-        case .health: "waveform.path.ecg"
-        case .disk: "internaldrive"
-        case .history: "clock"
-        case .clean: "trash"
-        case .uninstall: "xmark.app"
-        case .purge: "folder"
-        case .installers: "shippingbox"
-        case .slim: "cpu"
-        case .optimize: "wrench.adjustable"
-        case .protected: "lock"
-        case .settings: "gearshape"
-        }
-    }
-    static let groups: [(String, [Page])] = [
-        ("Look", [.health, .disk, .history]),
-        ("Free up space", [.clean, .uninstall, .purge, .installers, .slim]),
-        ("Maintain", [.optimize, .protected, .settings]),
-    ]
+
+    static let places: [(String, [Page])] = [("Home", [.home]), ("Clean", [.clean, .purge, .installers, .slim]), ("Apps", [.uninstall]), ("Disk", [.disk]), ("Health", [.health, .optimize])]
+    static let aside: [(String, [Page])] = [("History", [.history]), ("Settings", [.settings, .protected])]
+    var neighbours: [Page] { (Self.places + Self.aside).first { $0.1.contains(self) }?.1 ?? [self] }
 }
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        @Bindable var model = model
-        NavigationSplitView {
-            List(selection: $model.page) {
-                ForEach(Page.groups, id: \.0) { title, pages in
-                    Section(title) { ForEach(pages) { Label($0.rawValue, systemImage: $0.icon).tag($0) } }
-                }
-            }
-            .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 240)
-        } detail: {
+        Group {
             if Mole.path == nil {
-                ContentUnavailableView("Mole is not installed", systemImage: "terminal", description: Text("Run \"brew install mole\" in Terminal, then open Burrow again."))
+                Message("Mole is not installed", "Run \"brew install mole\" in Terminal, then open Burrow again.").background(Color.surface)
             } else {
                 VStack(spacing: 0) {
                     // No minimum, so a tall page cannot push the terminal out of the window.
-                    detail.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity).clipped()
-                    if let run = model.run {
-                        Divider()
-                        TerminalPanel(run: run).id(run.id).layoutPriority(1)
-                    }
+                    detail.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top).clipped()
+                    if let run = model.run { TerminalPanel(run: run).id(run.id).layoutPriority(1) }
                 }
-                .navigationTitle(model.page.rawValue)
             }
+        }
+        .background(Color.surface)
+        .ignoresSafeArea(.container, edges: .top)
+        .toolbar(removing: .title)
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .toolbar {
+            ToolbarItem(placement: .navigation) { tabs(Page.places) }.sharedBackgroundVisibility(.hidden)
+            ToolbarSpacer(.flexible)
+            ToolbarItem(placement: .primaryAction) { tabs(Page.aside) }.sharedBackgroundVisibility(.hidden)
         }
         .alert("That did not work", isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) {
             Button("OK") {}
         } message: { Text(model.problem ?? "") }
     }
 
+    private func tabs(_ places: [(String, [Page])]) -> some View {
+        HStack(spacing: 2) {
+            ForEach(places, id: \.0) { title, pages in
+                let here = pages.contains(model.page)
+                Button { if !here { model.page = pages[0] } } label: {
+                    Hover { over in
+                        Text(title).font(.system(size: 13, weight: here ? .semibold : .medium)).foregroundStyle(here ? Color.surface : .ink)
+                            .padding(.horizontal, 13).frame(height: 28).background(here ? Color.ink : .ink.opacity(over ? 0.16 : 0), in: Capsule()).contentShape(Capsule())
+                    }
+                }
+                .buttonStyle(.plain).accessibilityAddTraits(here ? .isSelected : [])
+            }
+        }
+    }
+
     @ViewBuilder private var detail: some View {
         switch model.page {
+        case .home: HomePage()
         case .health: HealthPage()
         case .disk: DiskPage()
         case .history: HistoryPage()
@@ -109,14 +112,14 @@ struct RootView: View {
         case .uninstall: UninstallPage()
         case .purge: PurgePage()
         case .installers:
-            TaskPage(tool: "installer", about: "Finds .dmg, .pkg, .iso, .xip and .zip installers you no longer need. Mole lets you pick which ones to delete. Deleted installers do not go to the Trash.",
+            TaskPage(tool: "installer", about: "Finds downloaded installers you no longer need. You pick which ones go. They are deleted for good, not moved to the Trash.",
                      verb: "Choose Installers…")
         case .slim:
-            TaskPage(tool: "slim", about: "Removes Intel code that this Mac cannot use from universal apps. Mole lets you pick the apps, checks each copy still opens, and moves the original to the Trash. An app update brings the Intel code back.",
+            TaskPage(tool: "slim", about: "Some apps carry a second copy of themselves for older Intel Macs. This removes it from the apps you pick and moves the originals to the Trash. An app update brings it back.",
                      verb: "Choose Apps…")
         case .optimize:
-            TaskPage(tool: "optimize", about: "Refreshes system caches and repairs common maintenance problems. Some tasks need your admin password; Mole asks for it below and skips them if you cancel.",
-                     verb: "Optimize Now", look: "Check", confirm: "Mole starts as soon as the admin question is answered. Removed cache files cannot be restored.")
+            TaskPage(tool: "optimize", about: "Refreshes system caches and repairs common problems. Some tasks need your admin password. Mole asks for it below and skips them if you cancel.",
+                     verb: "Tune Up Now", look: "Check", confirm: "Mole starts as soon as the admin question is answered. Removed cache files cannot be restored.")
         case .protected: ProtectedPage()
         case .settings: SettingsPage()
         }

@@ -21,10 +21,10 @@ extension Owner {
     /// Three hues that stay apart for colour-blind readers wherever they touch, and grey for macOS.
     var color: Color {
         switch self {
-        case .you: .pair(0x257de0, 0x338ced)
-        case .apps: .pair(0xf47230, 0xe76624)
-        case .caches: .pair(0x00b894, 0x00a888)
-        case .system: .pair(0xa8a8a8, 0x8a8a8a)
+        case .you: .pair(0x8f6ad6, 0x9472dc)
+        case .apps: .pair(0xea9438, 0xdd852e)
+        case .caches: .pair(0x2f9360, 0x279070)
+        case .system: .pair(0x9aa0a8, 0x868c95)
         }
     }
 }
@@ -36,8 +36,8 @@ extension Color {
             return NSColor(srgbRed: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
         })
     }
-    static let unmeasured = pair(0xcfcfcf, 0x5a5a5a)
-    static let free = pair(0xececec, 0x333333)
+    static let unmeasured = pair(0xc6cac8, 0x5f5a57)
+    static let free = pair(0xcfe6f1, 0x3b4876)
     static let onBlock = Color(white: 0.08)
 }
 
@@ -51,25 +51,25 @@ struct DiskPage: View {
     @Environment(AppModel.self) private var model
     @AppStorage("diskAsList") private var asList = false
     @State private var trail: [String] = []
-    @State private var only: Owner?
     @State private var again = 0
 
     private struct Scan: Equatable { let path: String; let again, changes: Int }
     private var place: String { trail.last ?? "" }
 
     var body: some View {
-        PageLayout(about: "Shows what fills the disk and whose it is. Click a folder to look inside. Nothing can be deleted from this page.") {
-            Button("Back", systemImage: "chevron.left") { trail.removeLast() }.labelStyle(.iconOnly).disabled(trail.isEmpty)
-            Text(trail.last.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "This Mac").fontWeight(.medium).lineLimit(1).truncationMode(.head)
-            Spacer()
-            Picker("Show as", selection: $asList) { Text("Map").tag(false); Text("List").tag(true) }.pickerStyle(.segmented).labelsHidden().fixedSize()
+        @Bindable var model = model
+        PageLayout(title: trail.last.map { ($0 as NSString).lastPathComponent } ?? "Disk",
+                   about: trail.last.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "What fills your disk, and whose it is. Click a folder to look inside. Nothing can be deleted here.") {
+            if !trail.isEmpty { Button("Back", systemImage: "chevron.left") { trail.removeLast() }.keyboardShortcut("[") }
+            Choice(value: $asList, options: [("Map", false), ("List", true)])
+        } options: {
             Button("Choose Folder…") { pick() }
             Button("Scan Again") { Measurements.forget(); model.disk = [:]; again += 1 }.disabled(model.disk[place] == nil)
             Button("Mole's Explorer") { model.open("Disk explorer", ["analyze"] + (trail.last.map { [$0] } ?? [])) }
                 .help("Opens Mole's own explorer below. It can also move items to the Trash.")
         } content: {
             if let r = model.disk[place] { report(r) } else {
-                VStack(spacing: 12) { ProgressView(); Text("Measuring. This can take a minute or two.").foregroundStyle(.secondary) }
+                Digging(title: "Measuring", text: "This can take a minute or two.")
             }
         }
         .task(id: Scan(path: place, again: again, changes: model.changes)) {
@@ -84,16 +84,18 @@ struct DiskPage: View {
                 if trail.isEmpty { model.disk[place] = DiskReport(parts: [], capacity: nil, used: nil) } else { trail.removeLast() }
             }
         }
-        .onChange(of: place) { only = nil }
+        .onChange(of: place) { model.diskOnly = nil }
+        .onDisappear { model.diskOnly = nil }
     }
 
     @ViewBuilder private func report(_ r: DiskReport) -> some View {
-        if r.items.isEmpty { ContentUnavailableView("Nothing here", systemImage: "folder", description: Text("This folder is empty or could not be read.")) } else {
+        @Bindable var model = model
+        if r.items.isEmpty { Message("Nothing here", "This folder is empty or could not be read.") } else {
             VStack(alignment: .leading, spacing: 14) {
-                OwnerBar(totals: Dictionary(uniqueKeysWithValues: Owner.allCases.map { ($0, r.total($0)) }), capacity: r.capacity, used: r.used, unmeasured: r.unmeasured, only: $only)
-                if asList { DiskList(report: r, only: only, open: open) } else { DiskMap(report: r, only: only, open: open) { asList = true } }
+                OwnerBar(totals: Dictionary(uniqueKeysWithValues: Owner.allCases.map { ($0, r.total($0)) }), capacity: r.capacity, used: r.used, unmeasured: r.unmeasured, only: $model.diskOnly)
+                if asList { DiskList(report: r, only: model.diskOnly, open: open) } else { DiskMap(report: r, only: model.diskOnly, open: open) { asList = true } }
             }
-            .padding(.top, 16)
+            .padding(.top, 14)
         }
     }
 
@@ -135,7 +137,7 @@ struct OwnerBar: View {
                     }
                 }
             }
-            .frame(height: 20).clipShape(RoundedRectangle(cornerRadius: 4)).accessibilityHidden(true)
+            .frame(height: 18).clipShape(Capsule()).accessibilityHidden(true)
             HStack(alignment: .top, spacing: 6) {
                 ForEach(parts) { p in
                     if let o = p.owner, let only {
@@ -146,19 +148,19 @@ struct OwnerBar: View {
                 Spacer(minLength: 0)
             }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 28)
     }
 
     private func key(_ p: Part) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            RoundedRectangle(cornerRadius: 2).fill(p.color).frame(width: 10, height: 10)
+            RoundedRectangle(cornerRadius: 3).fill(p.color).frame(width: 11, height: 11)
             VStack(alignment: .leading, spacing: 1) {
-                Text(p.title).lineLimit(1)
-                Text(Size.text(p.size)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                Text(p.title).fontWeight(.medium).lineLimit(1)
+                Text(Size.text(p.size)).monospacedDigit().foregroundStyle(Color.inkSoft).lineLimit(1)
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 5)
-        .background(only?.wrappedValue != nil && only?.wrappedValue == p.owner ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 6))
+        .background(only?.wrappedValue != nil && only?.wrappedValue == p.owner ? AnyShapeStyle(Color.ink.opacity(0.1)) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 10))
         .contentShape(Rectangle())
     }
 }
@@ -191,15 +193,15 @@ private struct DiskMap: View {
                 .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
                 .onChange(of: report.items.first?.path) { hovered = nil }
             }
-            .padding(.horizontal, 19)
+            .padding(.horizontal, 27)
             CaptionLine(report: report, hovered: hovered, only: only)
         }
         .padding(.bottom, 10)
     }
 
     private func block(_ t: Tile) -> some View {
-        RoundedRectangle(cornerRadius: 3).fill(t.owner.color)
-            .overlay { if hovered == t.id { RoundedRectangle(cornerRadius: 3).fill(.white.opacity(0.25)) } }
+        RoundedRectangle(cornerRadius: min(8, t.rect.width / 5, t.rect.height / 5)).fill(t.owner.color)
+            .overlay { if hovered == t.id { RoundedRectangle(cornerRadius: min(8, t.rect.width / 5, t.rect.height / 5)).fill(.white.opacity(0.25)) } }
             .overlay(alignment: .topLeading) {
                 // Whole if it fits, else over two lines; the line below the map names the smallest blocks.
                 ViewThatFits(in: [.horizontal, .vertical]) {
@@ -250,16 +252,16 @@ private struct CaptionLine: View {
                 RoundedRectangle(cornerRadius: 2).fill(i.owner.color).frame(width: 10, height: 10)
                 Text(i.name).fontWeight(.medium)
                 Text((i.partial ? "at least " : "") + Size.text(i.size)).monospacedDigit()
-                Text(i.owner.title).foregroundStyle(.secondary)
-                Text((i.path as NSString).abbreviatingWithTildeInPath).foregroundStyle(.secondary).truncationMode(.middle)
+                Text(i.owner.title).foregroundStyle(Color.inkSoft)
+                Text((i.path as NSString).abbreviatingWithTildeInPath).foregroundStyle(Color.inkSoft).truncationMode(.middle)
             } else if let hovered, let o = Owner(rawValue: String(hovered.dropFirst(5))), hovered.hasPrefix("rest-") {
-                Text("Small items in \(o.title). Click to see them in the list.").foregroundStyle(.secondary)
+                Text("Small items in \(o.title). Click to see them in the list.").foregroundStyle(Color.inkSoft)
             } else {
-                Text(only?.about ?? "Point at a block to see what it is. Click a folder to look inside.").foregroundStyle(.secondary)
+                Text(only?.about ?? "Point at a block to see what it is. Click a folder to look inside.").foregroundStyle(Color.inkSoft)
             }
             Spacer(minLength: 0)
         }
-        .lineLimit(1).frame(height: 18).padding(.horizontal, 20)
+        .lineLimit(1).frame(height: 18).padding(.horizontal, 28)
     }
 }
 
@@ -275,7 +277,7 @@ private struct DiskList: View {
             if report.items.contains(where: \.partial) {
                 Label(model.access == .on
                     ? "Sizes marked \"at least\" are a little low. They contain folders that macOS keeps closed even with Full Disk Access."
-                    : "Some folders could not be read, so sizes marked \"at least\" are low. Turning on Full Disk Access helps: see Mole Settings.", systemImage: "info.circle").foregroundStyle(.secondary)
+                    : "Some folders could not be read, so sizes marked \"at least\" are low. Turning on Full Disk Access helps: see Settings.", systemImage: "info.circle").foregroundStyle(Color.inkSoft)
             }
             ForEach(Owner.allCases.filter { only == nil || only == $0 }) { o in
                 let items = report.items.filter { $0.owner == o }
@@ -298,7 +300,7 @@ private struct DiskList: View {
                             RoundedRectangle(cornerRadius: 2).fill(Owner(path: f.path).color).frame(width: 10, height: 10).help(Owner(path: f.path).title)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(f.name).lineLimit(1).truncationMode(.middle)
-                                Text((f.path as NSString).abbreviatingWithTildeInPath).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                                Text((f.path as NSString).abbreviatingWithTildeInPath).font(.callout).foregroundStyle(Color.inkSoft).lineLimit(1).truncationMode(.middle)
                             }
                             Spacer()
                             Text(Size.text(f.size)).monospacedDigit()
@@ -308,6 +310,7 @@ private struct DiskList: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden).contentMargins(.horizontal, 20, for: .scrollContent)
     }
 
     private func row(_ i: DiskItem, _ top: Double) -> some View {

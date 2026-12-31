@@ -12,6 +12,13 @@ A Mac window for [Mole](https://github.com/tw93/Mole), the `mo` cleanup tool. Ne
   have been previewed.
 - Burrow never deletes your files itself. It edits two of Mole's lists (protected paths and project folders)
   and clears Mole's week-old size measurements, so "Scan Again" really measures again.
-- Mole's text can change between versions. "Mole's Text" on every preview shows the original.
+- Mole's text can change between versions. "Mole's text" on every preview shows the original.
 
-`BURROW_SNAPSHOT=<folder>` makes the app draw its pages to PNG files and quit.
+## How it looks
+Burrow is drawn as a piece of ground (`Theme.swift`): sky above, earth below, day in light mode and night in dark.
+Home (`HomePage.swift`) is a cut through the disk. Free space is the sky, and each layer is as thick as it is big.
+Every owner keeps its colour on every page; the colours are checked for colour-blind readers.
+
+## Checking it
+`BURROW_SNAPSHOT=<folder>` makes the app draw its pages to PNG files and quit. `BURROW_LAYOUT=1` checks that the
+terminal always fits the window, and `BURROW_CLICKS="192,26"` clicks points and prints the page each one led to.

@@ -60,7 +60,8 @@ public enum Mole {
         if getpgid(id) == id { kill(-id, SIGTERM) } else { p.terminate() }
     }
 
-    public static func run(_ args: [String]) async throws -> Output {
+    /// `soFar` gets everything printed up to now, each time Mole prints more.
+    public static func run(_ args: [String], soFar: (@Sendable (String) -> Void)? = nil) async throws -> Output {
         let p = try await Task.detached { try process(args) }.value
         let out = Pipe(), err = Pipe()
         p.standardOutput = out
@@ -70,7 +71,12 @@ public enum Mole {
             try p.run()
             if Task.isCancelled { stop(p) }
             async let errors = Task.detached { err.fileHandleForReading.readDataToEndOfFile() }.value
-            let data = await Task.detached { out.fileHandleForReading.readDataToEndOfFile() }.value
+            let data = await Task.detached {
+                guard let soFar else { return out.fileHandleForReading.readDataToEndOfFile() }
+                var all = Data()
+                while case let more = out.fileHandleForReading.availableData, !more.isEmpty { all.append(more); soFar(String(decoding: all, as: UTF8.self)) }
+                return all
+            }.value
             let e = await errors
             await Task.detached { p.waitUntilExit() }.value
             try Task.checkCancellation()

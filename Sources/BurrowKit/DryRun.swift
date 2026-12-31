@@ -16,6 +16,7 @@ public struct DryRun: Sendable {
         public let id: Int
         public let title: String
         public var rows: [Row] = []
+        public var space: Int64 { rows.reduce(0) { $0 + ($1.kind == .change ? $1.size.flatMap(Size.bytes) ?? 0 : 0) } }
     }
 
     public var sections: [Section] = []
@@ -76,7 +77,7 @@ public struct DryRun: Sendable {
         }
         // "User app cache · 15 items, 246.1MB dry"
         var parts = text.components(separatedBy: " · ")
-        parts = parts.map { $0.replacingOccurrences(of: "grant Full Disk Access to your terminal", with: "needs Full Disk Access, see Mole Settings") }
+        parts = parts.map { $0.replacingOccurrences(of: "grant Full Disk Access to your terminal", with: "needs Full Disk Access, see Settings") }
         let name = parts.removeFirst()
         var size: String?
         var detail: [String] = []
@@ -88,6 +89,19 @@ public struct DryRun: Sendable {
             if !kept.isEmpty { detail.append(kept.joined(separator: ", ")) }
         }
         return Row(id: id, kind: kind, name: name, detail: detail.joined(separator: " · "), size: size)
+    }
+
+    /// How much would be freed: Mole's own total where it gives one, else the sum of the rows.
+    public var space: Int64 {
+        for line in summary { if let m = line.firstMatch(of: /Potential space: ([0-9.]+[KMGT]?B)/), let b = Size.bytes(String(m.1)) { return b } }
+        return sections.reduce(0) { $0 + $1.space }
+    }
+
+    /// How far a clean scan is, from the step it is in. Each number is the share of the time that
+    /// has usually passed when Mole reaches that step.
+    public static func cleanProgress(_ step: String?) -> Double {
+        ["App caches": 0.14, "Browsers": 0.23, "Cloud & Office": 0.24, "Developer tools": 0.25, "Apps & utilities": 0.59, "Virtualization": 0.67, "Application Support": 0.68,
+         "App leftovers": 0.69, "Apple Silicon updates": 0.71, "Device backups & firmware": 0.72, "Time Machine": 0.73, "Large files": 0.74, "Project artifacts": 0.97][step ?? ""] ?? 0.03
     }
 
     /// Without colours and cursor moves.

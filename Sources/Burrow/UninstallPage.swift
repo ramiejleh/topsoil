@@ -6,7 +6,7 @@ struct UninstallPage: View {
     @Environment(AppModel.self) private var model
     @State private var picked: Set<String> = []
     @State private var search = ""
-    @State private var order = [KeyPathComparator(\InstalledApp.name, comparator: .localizedStandard)]
+    @State private var byName = false
     @State private var data = PersonalData.usual
     @State private var permanent = false
 
@@ -16,32 +16,54 @@ struct UninstallPage: View {
             PreviewButtons(title: picked.count == 1 ? "Uninstall 1 app" : "Uninstall \(picked.count) apps", job: job, args: args, look: "Preview", verb: "Uninstall…",
                            confirm: permanent ? "The apps and their files are deleted right away and cannot be restored from the Trash. Mole shows its plan and asks once more below." : nil)
                 .disabled(picked.isEmpty)
-            Picker("Personal data", selection: $data) { ForEach(PersonalData.allCases, id: \.self) { Text($0.rawValue) } }.fixedSize()
-            Toggle("Skip the Trash", isOn: $permanent)
-        } content: {
+        } options: {} content: {
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
-                    HStack {
-                        TextField("Filter apps", text: $search, prompt: Text("Filter apps")).textFieldStyle(.roundedBorder)
+                    HStack(spacing: 8) {
+                        TextField("Find an app", text: $search, prompt: Text("Find an app")).textFieldStyle(.plain).padding(.horizontal, 14).frame(height: 32).background(Color.raised, in: Capsule())
+                        Choice(value: $byName, options: [("Biggest", false), ("Name", true)])
                         Button("Refresh", systemImage: "arrow.clockwise") { Task { await model.readApps() } }.labelStyle(.iconOnly).disabled(model.readingApps).help("Read the app list again")
                     }
-                    .padding(10)
-                    if model.apps.isEmpty, model.readingApps {
-                        VStack(spacing: 12) { ProgressView(); Text("Measuring your apps. This can take half a minute.").foregroundStyle(.secondary) }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else {
-                        Table(shown, selection: $picked, sortOrder: $order) {
-                            TableColumn("App", value: \.name, comparator: .localizedStandard) { a in Label { Text(a.name) } icon: { Image(nsImage: NSWorkspace.shared.icon(forFile: a.path)).resizable().frame(width: 18, height: 18) }.help(a.path) }
-                            TableColumn("From", value: \.maker) { a in HStack(spacing: 6) { Swatch(owner: a.maker == "Apple" ? .system : .apps); Text(a.maker) } }.width(100)
-                            TableColumn("Size", value: \.bytes) { Text($0.size).monospacedDigit() }.width(80)
-                        }
+                    .padding(.leading, 28).padding(.trailing, 18).padding(.vertical, 12)
+                    if model.apps.isEmpty, model.readingApps { Digging(title: "Measuring your apps", text: "This can take half a minute.") } else {
+                        ScrollView { LazyVStack(spacing: 2) { ForEach(shown) { row($0) } }.padding(.leading, 18).padding(.trailing, 10).padding(.bottom, 20) }
                     }
                 }
-                .frame(minWidth: 320)
-                Divider()
-                PreviewResults(job: job, look: "Preview", idle: "Pick one or more apps, then preview.", owner: { Self.owner($1) }, totals: totals(job)).frame(minWidth: 280)
+                .frame(minWidth: 420)
+                Color.line.frame(width: 1)
+                VStack(alignment: .leading, spacing: 0) {
+                    if !picked.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(picked.count == 1 ? model.apps.first { picked.contains($0.id) }?.name ?? "" : "\(picked.count) apps").font(.wide(18, .semibold)).lineLimit(1)
+                            HStack { Text("Personal data"); Spacer(); Picker("Personal data", selection: $data) { ForEach(PersonalData.allCases, id: \.self) { Text($0.rawValue) } }.labelsHidden().fixedSize() }
+                            Toggle("Skip the Trash", isOn: $permanent).toggleStyle(.checkbox)
+                        }
+                        .padding(18).background(Color.raised, in: RoundedRectangle(cornerRadius: 18)).padding(.horizontal, 18).padding(.top, 14)
+                    }
+                    PreviewResults(job: job, look: "Preview", idle: picked.isEmpty ? "Click the apps you no longer use." : "Preview shows every file that would go. Nothing is touched yet.", owner: { Self.owner($1) }, totals: totals(job))
+                }
+                .frame(width: 440)
             }
         }
         .task(id: model.changes) { await model.readApps(); picked.formIntersection(model.apps.map(\.id)) }
+    }
+
+    private func row(_ a: InstalledApp) -> some View {
+        let on = picked.contains(a.id)
+        return Button { picked.formSymmetricDifference([a.id]) } label: {
+            HStack(spacing: 12) {
+                Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 17)).foregroundStyle(on ? Color.grass : Color.inkSoft.opacity(0.6))
+                Image(nsImage: NSWorkspace.shared.icon(forFile: a.path)).resizable().frame(width: 34, height: 34)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(a.name).font(.system(size: 14, weight: .medium)).lineLimit(1)
+                    HStack(spacing: 5) { Swatch(owner: a.maker == "Apple" ? .system : .apps); Text(a.maker == "App" ? "Other" : a.maker).font(.callout).foregroundStyle(Color.inkSoft) }
+                }
+                Spacer()
+                Text(Size.text(a.size)).monospacedDigit()
+            }
+            .padding(.horizontal, 10).frame(height: 48)
+        }
+        .buttonStyle(RowButton(on: on)).help(a.path).accessibilityAddTraits(on ? .isSelected : [])
     }
 
     /// The app and everything it stored is the app's, wherever it sits; only its caches are apart.
@@ -60,7 +82,8 @@ struct UninstallPage: View {
     }
 
     private var shown: [InstalledApp] {
-        model.apps.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) || $0.bundleId.localizedCaseInsensitiveContains(search) }.sorted(using: order)
+        model.apps.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) || $0.bundleId.localizedCaseInsensitiveContains(search) }
+            .sorted { byName || $0.bytes == $1.bytes ? $0.name.localizedStandardCompare($1.name) == .orderedAscending : $0.bytes > $1.bytes }
     }
 
     private var args: [String] {

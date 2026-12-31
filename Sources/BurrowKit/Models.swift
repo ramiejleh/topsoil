@@ -71,5 +71,7 @@ public enum Size {
         let unit: Double = ["B": 1, "KB": 1e3, "MB": 1e6, "GB": 1e9, "TB": 1e12][String(m.2)]!
         return Int64(n * unit)
     }
+    /// Mole's own size, written the way the rest of the app writes sizes.
+    public static func text(_ mole: String) -> String { bytes(mole).map(text) ?? mole }
     public static func text(_ bytes: Int64) -> String { bytes.formatted(.byteCount(style: .file)) }
 }

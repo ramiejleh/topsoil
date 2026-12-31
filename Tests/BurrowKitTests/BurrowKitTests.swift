@@ -42,7 +42,7 @@ import Testing
         #expect(p.notes == ["System caches are not in this scan. They need your admin password.", "Apple Silicon | Free space: 151.24GB"])
         let user = p.sections[0].rows
         #expect(user[0].name == "User app cache" && user[0].size == "246.1MB" && user[0].detail == "15 items")
-        #expect(user[1].kind == .notice && user[1].size == nil && user[1].detail == "skipped, needs Full Disk Access, see Mole Settings")
+        #expect(user[1].kind == .notice && user[1].size == nil && user[1].detail == "skipped, needs Full Disk Access, see Settings")
         let dev = p.sections[2].rows
         #expect(dev[1].size == "934KB" && dev[1].detail == "strain · 3 dirs, 2 skipped")
         #expect(dev[2].size == "383.3MB" && dev[2].children.count == 2)
@@ -84,6 +84,22 @@ import Testing
         #expect(Size.bytes("0B") == 0)
         #expect(Size.bytes("--") == nil)
     }
+}
+
+@Suite struct ProgressTests {
+    /// The scan is read again each time Mole prints more, so half an answer must already make sense.
+    @Test func halfAScanCounts() {
+        let p = DryRun("Clean Your Mac\n\n➤ User essentials\n  → User app cache · 15 items, 246.1MB dry\n\n➤ App caches\n  → Wallpaper cache · 1.5MB dry\n  → Broken li")
+        #expect(p.sections.last?.title == "App caches" && p.space == 247_600_000)
+    }
+    @Test func progressNeverStartsFinished() { #expect(DryRun.cleanProgress(nil) < 0.1 && DryRun.cleanProgress("Something new") < 0.1 && DryRun.cleanProgress("Large files") < 1) }
+    @Test func outputArrivesInParts() async throws {
+        guard Mole.path != nil else { return }
+        let box = Box()
+        let out = try await Mole.run(["purge", "--dry-run"]) { box.set($0) }
+        #expect(out.code == 0 && box.text == out.text && !out.text.isEmpty)
+    }
+    private final class Box: @unchecked Sendable { private let lock = NSLock(); private var t = ""; func set(_ s: String) { lock.withLock { t = s } }; var text: String { lock.withLock { t } } }
 }
 
 @Suite struct ListFileTests {

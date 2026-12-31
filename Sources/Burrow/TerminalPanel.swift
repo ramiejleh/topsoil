@@ -19,7 +19,7 @@ import BurrowKit
         view = LocalProcessTerminalView(frame: CGRect(x: 0, y: 0, width: 860, height: 300))
         try? view.setUseMetal(false)
         view.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
-        view.nativeBackgroundColor = NSColor(white: 0.09, alpha: 1)
+        view.nativeBackgroundColor = NSColor(srgbRed: 0x17 / 255, green: 0x11 / 255, blue: 0x0d / 255, alpha: 1)
         view.nativeForegroundColor = NSColor(white: 0.92, alpha: 1)
         let w = Watcher { [weak self] code in
             guard let self, running else { return }
@@ -67,22 +67,21 @@ struct TerminalPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                if run.running { ProgressView().controlSize(.small) }
-                Text(run.title).fontWeight(.semibold)
-                Text(run.command).font(.callout.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                if run.running { ProgressView().controlSize(.small).environment(\.colorScheme, .dark) }
+                Text(run.title).font(.wide(14, .semibold))
+                Text(run.command).font(.callout.monospaced()).foregroundStyle(Color.hollowSoft).lineLimit(1).truncationMode(.middle)
                 Spacer()
                 if run.running {
-                    Text("Answer Mole's questions here").foregroundStyle(.secondary)
+                    Text("Answer Mole's questions here").foregroundStyle(Color.hollowSoft)
                     Button("Stop") { run.stop() }
                 } else {
-                    Text(run.code == 0 ? "Finished" : "Ended without finishing").foregroundStyle(.secondary)
+                    Text(run.code == 0 ? "Finished" : "Ended without finishing").foregroundStyle(Color.hollowSoft)
                     Button("Close") { model.run = nil }.keyboardShortcut(.cancelAction)
                 }
             }
-            .padding(.horizontal, 14).padding(.vertical, 8)
-            .background(.bar)
+            .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 10)
             // A grip, not a resize pointer: macOS left that pointer stuck after the panel moved or closed.
-            .overlay(alignment: .top) { Capsule().fill(.tertiary).frame(width: 36, height: 4).padding(.top, 3) }
+            .overlay(alignment: .top) { Capsule().fill(.white.opacity(0.3)).frame(width: 36, height: 4).padding(.top, 5) }
             .contentShape(Rectangle())
             .gesture(DragGesture(coordinateSpace: .global).onChanged { g in
                 let start = dragged ?? height
@@ -90,9 +89,10 @@ struct TerminalPanel: View {
                 height = min(max(start - g.translation.height, 160), 700)
             }.onEnded { _ in dragged = nil })
             .help("Drag to resize")
-            Divider()
-            Screen(view: run.view).padding(.leading, 8).background(Color(white: 0.09))
+            Screen(view: run.view).padding(.leading, 18).padding(.bottom, 8)
         }
+        .buttonStyle(Pill(dark: true)).foregroundStyle(Color.hollowInk)
+        .background(Color(red: 0x17 / 255, green: 0x11 / 255, blue: 0x0d / 255), in: UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22))
         .frame(height: height)
     }
 

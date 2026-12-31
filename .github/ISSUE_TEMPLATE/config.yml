@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/ramiejleh/topsoil/security/advisories/new
+    about: Please report these privately, not in an issue.
+  - name: Problems with what Mole finds or removes
+    url: https://github.com/tw93/Mole/issues
+    about: Topsoil shows what the mo command finds. If mo does the same in Terminal, it belongs there.

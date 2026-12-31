@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Topsoil's mole: velvet fur, a big pink nose, digging hands and a miner's helmet. It looks out of its hole.
-/// Drawn in a box of 200 by 190 and scaled from there. The app icon is made from this file too, so it stands alone.
+/// Drawn in a box of 200 by 190 and scaled from there.
 struct MoleFigure: View {
     enum Mood { case calm, digging, happy }
     var mood = Mood.calm

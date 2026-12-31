@@ -45,7 +45,7 @@ Home (`HomePage.swift`) is a cut through the disk. Free space is the sky, and ea
 Health (`HealthPage.swift`) is a garden on the same ground: the sun is the score, each plant a processor core, and memory, disk and
 battery lie below. It moves briefly with each reading and is still in between, so it does not keep the Mac busy itself.
 Every owner keeps its colour on every page; the colours are checked for colour-blind readers.
-The mole (`MoleFigure.swift`) is calm, digging or happy. On Home it looks out from behind a heap of earth. The app icon is made from the same file.
+The mole (`MoleFigure.swift`) is calm, digging or happy. On Home it looks out from behind a heap of earth. The app icon, a hill with a burrow in it, is drawn by `scripts/make-icon.swift`.
 
 ## Checking it
 These work in debug builds only (`swift build`), not in the installed app.

@@ -17,9 +17,8 @@ if [[ "${1:-}" == "--release" ]]; then
 fi
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/Topsoil" "$APP/Contents/MacOS/Topsoil"
-if [[ ! -f build/Topsoil.icns || scripts/make-icon.swift -nt build/Topsoil.icns || Sources/Topsoil/MoleFigure.swift -nt build/Topsoil.icns ]]; then
-  swiftc -parse-as-library -o build/make-icon scripts/make-icon.swift Sources/Topsoil/MoleFigure.swift
-  build/make-icon build/Topsoil.iconset
+if [[ ! -f build/Topsoil.icns || scripts/make-icon.swift -nt build/Topsoil.icns ]]; then
+  swift scripts/make-icon.swift build/Topsoil.iconset
   iconutil -c icns build/Topsoil.iconset -o build/Topsoil.icns
 fi
 cp build/Topsoil.icns "$APP/Contents/Resources/Topsoil.icns"
